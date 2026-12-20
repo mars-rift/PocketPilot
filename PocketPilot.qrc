@@ -1,0 +1,17 @@
+<RCC>
+    <qresource prefix="/">
+        <file>resources/app_icon.png</file>
+        <file>resources/icons/tab_high_altitude.svg</file>
+        <file>resources/icons/tab_wind_nav.svg</file>
+        <file>resources/icons/tab_altimetry.svg</file>
+        <file>resources/icons/tab_airspeed.svg</file>
+        <file>resources/icons/tab_flight_plan.svg</file>
+        <file>resources/icons/tab_climb_descent.svg</file>
+        <file>resources/icons/tab_e6b_wheel.svg</file>
+        <file>resources/icons/tab_runway_hold.svg</file>
+        <file>resources/icons/tab_converter_log.svg</file>
+        <file>resources/icons/action_briefing.svg</file>
+        <file>resources/icons/action_refresh.svg</file>
+        <file>resources/icons/action_copy.svg</file>
+    </qresource>
+</RCC>

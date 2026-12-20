@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
+      <Extensions>cpp;c;cc;cxx</Extensions>
+    </Filter>
+    <Filter Include="Header Files">
+      <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
+      <Extensions>h;hh;hpp;hxx</Extensions>
+    </Filter>
+    <Filter Include="Resource Files">
+      <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
+      <Extensions>qrc;rc;ico;png</Extensions>
+    </Filter>
+    <Filter Include="AeroCore">
+      <UniqueIdentifier>{819B2D38-4A5E-4F1D-A7C2-88B3F0B5F011}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Widgets">
+      <UniqueIdentifier>{9A2E4C1B-73B8-4D90-B2E3-1D74A8C3C022}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <QtRcc Include="PocketPilot.qrc">
+      <Filter>Resource Files</Filter>
+    </QtRcc>
+    <ResourceCompile Include="PocketPilot.rc">
+      <Filter>Resource Files</Filter>
+    </ResourceCompile>
+    <QtMoc Include="PocketPilot.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <ClCompile Include="main.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="PocketPilot.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClInclude Include="AeroCore\AtmosphereModel.h">
+      <Filter>AeroCore</Filter>
+    </ClInclude>
+    <ClInclude Include="AeroCore\CompressibilityModel.h">
+      <Filter>AeroCore</Filter>
+    </ClInclude>
+    <ClInclude Include="AeroCore\FlightEnvelope.h">
+      <Filter>AeroCore</Filter>
+    </ClInclude>
+    <ClInclude Include="AeroCore\NavigationCore.h">
+      <Filter>AeroCore</Filter>
+    </ClInclude>
+    <ClInclude Include="AeroCore\UnitConverter.h">
+      <Filter>AeroCore</Filter>
+    </ClInclude>
+    <ClCompile Include="AeroCore\AtmosphereModel.cpp">
+      <Filter>AeroCore</Filter>
+    </ClCompile>
+    <ClCompile Include="AeroCore\CompressibilityModel.cpp">
+      <Filter>AeroCore</Filter>
+    </ClCompile>
+    <ClCompile Include="AeroCore\FlightEnvelope.cpp">
+      <Filter>AeroCore</Filter>
+    </ClCompile>
+    <ClCompile Include="AeroCore\NavigationCore.cpp">
+      <Filter>AeroCore</Filter>
+    </ClCompile>
+    <QtMoc Include="Widgets\AtmosphereChartWidget.h">
+      <Filter>Widgets</Filter>
+    </QtMoc>
+    <QtMoc Include="Widgets\E6BCircularWidget.h">
+      <Filter>Widgets</Filter>
+    </QtMoc>
+    <QtMoc Include="Widgets\FlightEnvelopeWidget.h">
+      <Filter>Widgets</Filter>
+    </QtMoc>
+    <QtMoc Include="Widgets\HoldingPatternWidget.h">
+      <Filter>Widgets</Filter>
+    </QtMoc>
+    <QtMoc Include="Widgets\RunwayCrosswindWidget.h">
+      <Filter>Widgets</Filter>
+    </QtMoc>
+    <QtMoc Include="Widgets\WindTriangleWidget.h">
+      <Filter>Widgets</Filter>
+    </QtMoc>
+    <ClInclude Include="Widgets\AviationIcons.h">
+      <Filter>Widgets</Filter>
+    </ClInclude>
+    <ClCompile Include="Widgets\AviationIcons.cpp">
+      <Filter>Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="Widgets\AtmosphereChartWidget.cpp">
+      <Filter>Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="Widgets\E6BCircularWidget.cpp">
+      <Filter>Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="Widgets\FlightEnvelopeWidget.cpp">
+      <Filter>Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="Widgets\HoldingPatternWidget.cpp">
+      <Filter>Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="Widgets\RunwayCrosswindWidget.cpp">
+      <Filter>Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="Widgets\WindTriangleWidget.cpp">
+      <Filter>Widgets</Filter>
+    </ClCompile>
+  </ItemGroup>
+</Project>
