@@ -179,15 +179,27 @@ double CompressibilityModel::estimateTurbineThrustRatio(double altitude_ft, doub
 {
     if (!std::isfinite(mach) || mach < 0.0) mach = 0.0;
     const AtmosphereState atmo = AtmosphereModel::calculate(altitude_ft, delta_isa_c);
-    // Howe/Mattingly high-bypass turbofan thrust lapse model (normalized to 1.0 at SL static)
+    // Howe/Mattingly high-bypass turbofan thrust lapse model (normalized to 1.0 at SL static).
+    // Troposphere scales with sigma^0.7; isothermal stratosphere transitions to direct sigma^1.0 scaling.
+    double density_lapse = 0.0;
+    const double sigma = std::max(atmo.density_ratio_sigma, 0.0);
+    if (atmo.altitude_m <= AtmosphereModel::H_TROPO_M) {
+        density_lapse = std::pow(sigma, 0.7);
+    } else {
+        const AtmosphereState tropo = AtmosphereModel::calculate(AtmosphereModel::H_TROPO_FT, delta_isa_c);
+        const double sigma_tropo = std::max(tropo.density_ratio_sigma, 1e-6);
+        density_lapse = std::pow(sigma_tropo, 0.7) * (sigma / sigma_tropo);
+    }
+
     double mach_factor = 1.0;
     if (mach <= 1.0) {
         const double dm = 1.2 - mach;
         mach_factor = 0.568 + 0.25 * dm * dm * dm;
     } else {
-        mach_factor = 0.570 + 0.25 * (mach - 1.0);
+        // High-bypass turbofan net thrust drops rapidly above M=1.0 due to fan ram drag
+        mach_factor = std::max(0.05, 0.570 * std::exp(-1.5 * (mach - 1.0)));
     }
-    const double ratio = std::pow(std::max(atmo.density_ratio_sigma, 0.0), 0.7) * mach_factor;
+    const double ratio = density_lapse * mach_factor;
     return std::clamp(ratio, 0.01, 2.5);
 }
 

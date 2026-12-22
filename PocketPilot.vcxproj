@@ -11,7 +11,7 @@
     </ProjectConfiguration>
   </ItemGroup>
   <PropertyGroup Label="Globals">
-    <ProjectGuid>{200E4900-1573-4DDB-8506-3D748A7576FF}</ProjectGuid>
+    <ProjectGuid>{200E4900-1573-4DDB-8506-3D74A8A756FF}</ProjectGuid>
     <Keyword>QtVS_v304</Keyword>
     <WindowsTargetPlatformVersion Condition="'$(Configuration)|$(Platform)' == 'Debug|x64'">10.0</WindowsTargetPlatformVersion>
     <WindowsTargetPlatformVersion Condition="'$(Configuration)|$(Platform)' == 'Release|x64'">10.0</WindowsTargetPlatformVersion>
@@ -97,14 +97,14 @@
       <StringPooling>true</StringPooling>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <FloatingPointModel>Precise</FloatingPointModel>
-      <DebugInformationFormat>None</DebugInformationFormat>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
       <SDLCheck>true</SDLCheck>
       <ConformanceMode>true</ConformanceMode>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <GenerateDebugInformation>false</GenerateDebugInformation>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <LinkTimeCodeGeneration>UseLinkTimeCodeGeneration</LinkTimeCodeGeneration>
@@ -114,6 +114,15 @@
     <ResourceCompile Include="PocketPilot.rc" />
     <QtRcc Include="PocketPilot.qrc" />
     <QtMoc Include="PocketPilot.h" />
+    <QtMoc Include="Tabs\HighAltitudeTab.h" />
+    <QtMoc Include="Tabs\WindNavTab.h" />
+    <QtMoc Include="Tabs\AltimetryTab.h" />
+    <QtMoc Include="Tabs\AirspeedLabTab.h" />
+    <QtMoc Include="Tabs\FlightPlanTab.h" />
+    <QtMoc Include="Tabs\ClimbDescentTab.h" />
+    <QtMoc Include="Tabs\E6BWheelTab.h" />
+    <QtMoc Include="Tabs\RunwayHoldTab.h" />
+    <QtMoc Include="Tabs\ConverterLogTab.h" />
     <QtMoc Include="Widgets\WindTriangleWidget.h" />
     <QtMoc Include="Widgets\AtmosphereChartWidget.h" />
     <QtMoc Include="Widgets\FlightEnvelopeWidget.h" />
@@ -125,6 +134,7 @@
     <ClInclude Include="AeroCore\NavigationCore.h" />
     <ClInclude Include="AeroCore\FlightEnvelope.h" />
     <ClInclude Include="AeroCore\UnitConverter.h" />
+    <ClInclude Include="Tabs\UiHelpers.h" />
     <ClInclude Include="Widgets\AviationIcons.h" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="PocketPilot.cpp" />
@@ -132,6 +142,15 @@
     <ClCompile Include="AeroCore\CompressibilityModel.cpp" />
     <ClCompile Include="AeroCore\NavigationCore.cpp" />
     <ClCompile Include="AeroCore\FlightEnvelope.cpp" />
+    <ClCompile Include="Tabs\HighAltitudeTab.cpp" />
+    <ClCompile Include="Tabs\WindNavTab.cpp" />
+    <ClCompile Include="Tabs\AltimetryTab.cpp" />
+    <ClCompile Include="Tabs\AirspeedLabTab.cpp" />
+    <ClCompile Include="Tabs\FlightPlanTab.cpp" />
+    <ClCompile Include="Tabs\ClimbDescentTab.cpp" />
+    <ClCompile Include="Tabs\E6BWheelTab.cpp" />
+    <ClCompile Include="Tabs\RunwayHoldTab.cpp" />
+    <ClCompile Include="Tabs\ConverterLogTab.cpp" />
     <ClCompile Include="Widgets\AviationIcons.cpp" />
     <ClCompile Include="Widgets\WindTriangleWidget.cpp" />
     <ClCompile Include="Widgets\AtmosphereChartWidget.cpp" />

@@ -141,7 +141,19 @@ void HoldingPatternWidget::paintEvent(QPaintEvent * /*event*/)
 
     // Recommended Entry Path Preview (dashed highlighted maneuver)
     QColor entryColor(0, 255, 157);
-    if (m_result.entry_type == AeroCore::HoldingEntryType::Teardrop) {
+    if (m_result.entry_type == AeroCore::HoldingEntryType::Direct) {
+        QPainterPath dirPath;
+        dirPath.moveTo(0.0, 0.0);
+        if (m_result.is_standard_right) {
+            dirPath.arcTo(QRectF(0.0, -holdW / 2.0, holdW, holdW), 180.0, -180.0);
+        } else {
+            dirPath.arcTo(QRectF(-holdW, -holdW / 2.0, holdW, holdW), 0.0, 180.0);
+        }
+        dirPath.lineTo(side * holdW, holdL * 0.85);
+        p.setPen(QPen(entryColor, 2.2, Qt::DashLine));
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(dirPath);
+    } else if (m_result.entry_type == AeroCore::HoldingEntryType::Teardrop) {
         entryColor = QColor(255, 170, 0);
         // 30° Teardrop leg into holding side
         const double tearLen = holdL * 0.92;

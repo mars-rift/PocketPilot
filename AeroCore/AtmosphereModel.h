@@ -28,10 +28,11 @@ struct AtmosphereState {
 
 class AtmosphereModel {
 public:
-    // Physical Constants (ICAO / US Standard Atmosphere 1976, 0-32 km)
+    // Physical Constants (ICAO Doc 7488 / US Standard Atmosphere 1976, 0-32 km geopotential domain)
     static constexpr double G0 = 9.80665;                           // Standard gravity (m/s^2)
     static constexpr double R_AIR = 287.05287;                      // Specific gas constant for dry air (J/(kg*K))
     static constexpr double GAMMA = 1.4;                            // Ratio of specific heats
+    static constexpr double EARTH_RADIUS_M = 6356766.0;             // Nominal Earth radius for geopotential altitude (m)
     static constexpr double T0_K = 288.15;                          // Sea level standard temp (K) = 15°C
     static constexpr double P0_PA = 101325.0;                       // Sea level standard pressure (Pa)
     static constexpr double P0_HPA = 1013.25;                       // Sea level standard pressure (hPa)
@@ -49,18 +50,24 @@ public:
     static constexpr double H_STRATO2_FT = H_STRATO2_M * M_TO_FT;   // Mid-stratosphere base altitude (ft)
     static constexpr double LAPSE_STRATO2_K_M = 0.001;              // Mid-stratosphere lapse rate (K/m, 20-32 km)
     static constexpr double P_STRATO2_PA = 5474.8774242810505;      // Exact ICAO pressure at 20 km (Pa)
+    static constexpr double H_MAX_VALID_M = 32000.0;                // Upper validated geopotential altitude (32 km)
+    static constexpr double H_MAX_VALID_FT = H_MAX_VALID_M * M_TO_FT; // ~104,987 ft
 
-    // Calculate complete atmospheric state given altitude in feet and delta ISA in °C
+    // Calculate complete atmospheric state given geopotential altitude in feet and delta ISA in °C
     static AtmosphereState calculate(double altitude_ft, double delta_isa_c = 0.0);
 
-    // Calculate standard ISA temperature in °C at altitude in feet
+    // Calculate standard ISA temperature in °C at geopotential altitude in feet
     static double isaTemperatureC(double altitude_ft);
 
-    // Calculate standard ambient pressure in Pa at altitude in feet
+    // Calculate standard ambient pressure in Pa at geopotential altitude in feet
     static double standardPressurePa(double altitude_ft);
 
     // Exact inverse: calculate standard pressure altitude in feet from static pressure in Pa
     static double pressureAltitudeFromPa(double pressure_pa);
+
+    // Geopotential <-> Geometric altitude conversion (ICAO Doc 7488 nominal sphere)
+    static double geopotentialToGeometricFt(double geopotential_ft);
+    static double geometricToGeopotentialFt(double geometric_ft);
 
     // Calculate speed of sound in knots from temperature in Kelvin
     static double speedOfSoundKts(double temp_k);
@@ -74,8 +81,12 @@ public:
     // Calculate pressure altitude from indicated altitude and QNH (hPa)
     static double calculatePressureAltitudeQNH(double indicated_alt_ft, double qnh_hpa);
 
-    // Calculate approximate True Altitude MSL (ICAO non-standard temperature correction)
+    // Authoritative ICAO Doc 8168 (PANS-OPS) multi-layer hydrostatic cold-weather True Altitude MSL.
+    // Integrates dH_true = (1 + deltaISA / T_ISA(z)) dz from QNH station pressure altitude to aircraft PA.
     static double calculateTrueAltitude(double indicated_alt_ft, double pressure_alt_ft, double oat_c, double station_elev_ft = 0.0);
+
+    // Classic mechanical E6-B single-point temperature ratio True Altitude approximation (secondary reference).
+    static double calculateTrueAltitudeE6B(double indicated_alt_ft, double pressure_alt_ft, double oat_c, double station_elev_ft = 0.0);
 };
 
 } // namespace AeroCore

@@ -27,49 +27,96 @@ FlightEnvelopeWidget::FlightEnvelopeWidget(QWidget *parent)
 void FlightEnvelopeWidget::setAircraftProfile(const AeroCore::AircraftProfile& profile)
 {
     m_profile = profile;
+    m_envelope_cache_valid = false;
+    m_has_drag_bounds = false;
+    update();
+}
+
+void FlightEnvelopeWidget::setLoadFactor(double load_factor_g)
+{
+    const double clamped = std::clamp(load_factor_g, 0.5, 4.0);
+    if (std::abs(clamped - m_load_factor_g) < 1e-6) return;
+    m_load_factor_g = clamped;
+    m_envelope_cache_valid = false;
+    update();
+}
+
+void FlightEnvelopeWidget::setShowTextbookOverlay(bool show)
+{
+    if (m_show_textbook_overlay == show) return;
+    m_show_textbook_overlay = show;
     update();
 }
 
 void FlightEnvelopeWidget::setOperatingState(double altitude_ft, double cas_kts, double delta_isa_c)
 {
+    const bool atmoChanged = (std::abs(delta_isa_c - m_delta_isa_c) > 1e-6);
     m_altitude_ft = std::clamp(altitude_ft, 0.0, 60000.0);
     m_cas_kts = std::max(0.0, cas_kts);
     m_delta_isa_c = delta_isa_c;
     m_aero_state = AeroCore::CompressibilityModel::fromCAS(m_cas_kts, m_altitude_ft, m_delta_isa_c);
     m_has_aero_state = true;
+    if (atmoChanged) {
+        m_envelope_cache_valid = false;
+    }
     update();
 }
 
 void FlightEnvelopeWidget::setOperatingState(double altitude_ft, const AeroCore::HighAltitudeAirspeedState& aero, double delta_isa_c)
 {
+    const bool atmoChanged = (std::abs(delta_isa_c - m_delta_isa_c) > 1e-6);
     m_altitude_ft = std::clamp(altitude_ft, 0.0, 60000.0);
     m_cas_kts = std::max(0.0, aero.cas_kts);
     m_delta_isa_c = delta_isa_c;
     m_aero_state = aero;
     m_has_aero_state = true;
+    if (atmoChanged) {
+        m_envelope_cache_valid = false;
+    }
     update();
 }
 
-FlightEnvelopeWidget::PlotBounds FlightEnvelopeWidget::computePlotBounds(const AeroCore::AircraftOperatingState& opState) const
+QRectF FlightEnvelopeWidget::computePlotRect() const
 {
-    PlotBounds b;
     const double leftMargin = 54.0;
     const double rightMargin = 24.0;
     const double topMargin = 32.0;
     const double bottomMargin = 42.0;
-    b.plotRect = QRectF(leftMargin, topMargin,
-                        std::max(10.0, width() - leftMargin - rightMargin),
-                        std::max(10.0, height() - topMargin - bottomMargin));
+    return QRectF(leftMargin, topMargin,
+                  std::max(10.0, width() - leftMargin - rightMargin),
+                  std::max(10.0, height() - topMargin - bottomMargin));
+}
 
-    const double baseMaxAlt = m_profile.is_piston
+const std::vector<AeroCore::EnvelopePoint>& FlightEnvelopeWidget::getEnvelopePoints(double max_alt) const
+{
+    if (!m_envelope_cache_valid || std::abs(max_alt - m_cached_max_alt) > 1e-3) {
+        m_cached_envelope = AeroCore::FlightEnvelope::generateEnvelope(m_profile, max_alt, m_delta_isa_c, 90, m_load_factor_g);
+        m_cached_max_alt = max_alt;
+        m_envelope_cache_valid = true;
+    }
+    return m_cached_envelope;
+}
+
+FlightEnvelopeWidget::PlotBounds FlightEnvelopeWidget::computePlotBounds(const AeroCore::AircraftOperatingState& opState) const
+{
+    if (m_dragging && m_has_drag_bounds) {
+        PlotBounds latched = m_drag_bounds;
+        latched.plotRect = computePlotRect();
+        return latched;
+    }
+
+    PlotBounds b;
+    b.plotRect = computePlotRect();
+
+    const double baseMaxAlt = (!m_profile.has_mach_limit || m_profile.is_piston)
         ? std::max(m_profile.service_ceiling_ft + 6000.0, 20000.0)
-        : std::max(m_profile.service_ceiling_ft + 7000.0, std::min(opState.coffin_corner_alt_ft + 4000.0, 65000.0));
+        : std::max(m_profile.service_ceiling_ft + 7000.0, std::min(opState.coffin_corner_alt_ft + 5000.0, 65000.0));
 
     b.maxAlt = std::ceil(std::max(baseMaxAlt, m_altitude_ft + 2000.0) / 5000.0) * 5000.0;
     b.altStep = (b.maxAlt <= 25000.0) ? 5000 : 10000;
 
     // Determine peak envelope TAS up to maxAlt so both GA piston and supersonic operating points fit cleanly
-    const auto samplePts = AeroCore::FlightEnvelope::generateEnvelope(m_profile, b.maxAlt, m_delta_isa_c, 24);
+    const auto& samplePts = getEnvelopePoints(b.maxAlt);
     double peakLimitTas = 180.0;
     for (const auto& pt : samplePts) {
         peakLimitTas = std::max(peakLimitTas, pt.speed_limit_tas_kts);
@@ -119,7 +166,8 @@ void FlightEnvelopeWidget::paintEvent(QPaintEvent * /*event*/)
     const AeroCore::HighAltitudeAirspeedState& activeAero = m_has_aero_state
         ? m_aero_state
         : AeroCore::CompressibilityModel::fromCAS(m_cas_kts, m_altitude_ft, m_delta_isa_c);
-    const AeroCore::AircraftOperatingState opState = AeroCore::FlightEnvelope::evaluateState(m_profile, m_altitude_ft, activeAero, m_delta_isa_c);
+    const AeroCore::AircraftOperatingState opState = AeroCore::FlightEnvelope::evaluateState(
+        m_profile, m_altitude_ft, activeAero, m_delta_isa_c, m_load_factor_g);
     const PlotBounds b = computePlotBounds(opState);
     const QRectF& plotRect = b.plotRect;
 
@@ -166,8 +214,8 @@ void FlightEnvelopeWidget::paintEvent(QPaintEvent * /*event*/)
     p.drawText(QRectF(plotRect.left() + 8.0, ceilY - 16.0, 220.0, 14.0), Qt::AlignLeft,
                QString("SERVICE CEILING (FL%1)").arg(static_cast<int>(m_profile.service_ceiling_ft / 100.0)));
 
-    // Crossover Altitude Line (where VMO CAS meets MMO)
-    if (!m_profile.is_piston && opState.crossover_alt_ft > 500.0 && opState.crossover_alt_ft < b.maxAlt - 500.0) {
+    // Crossover Altitude Line (only for Mach-limited aircraft)
+    if (opState.has_crossover && opState.crossover_alt_ft > 500.0 && opState.crossover_alt_ft < b.maxAlt - 500.0) {
         const double crossY = altToY(opState.crossover_alt_ft, plotRect, b.maxAlt);
         p.setPen(QPen(QColor(0, 210, 255, 110), 1.0, Qt::DotLine));
         p.drawLine(QPointF(plotRect.left(), crossY), QPointF(plotRect.right(), crossY));
@@ -176,10 +224,11 @@ void FlightEnvelopeWidget::paintEvent(QPaintEvent * /*event*/)
                    QString("CROSSOVER (FL%1)").arg(static_cast<int>(std::round(opState.crossover_alt_ft / 100.0))));
     }
 
-    // Generate Envelope Curves and Bowtie-Free Shaded Polygon
-    const auto points = AeroCore::FlightEnvelope::generateEnvelope(m_profile, b.maxAlt, m_delta_isa_c, 90);
+    // Generate/Reuse Envelope Curves and Bowtie-Free Shaded Polygon
+    const auto& points = getEnvelopePoints(b.maxAlt);
 
     QPainterPath stallPath;
+    QPainterPath textbookStallPath;
     QPainterPath limitPath;
     std::vector<QPointF> validStallPts;
     std::vector<QPointF> validLimitPts;
@@ -187,13 +236,16 @@ void FlightEnvelopeWidget::paintEvent(QPaintEvent * /*event*/)
     for (size_t i = 0; i < points.size(); ++i) {
         const double y = altToY(points[i].altitude_ft, plotRect, b.maxAlt);
         const double xStall = tasToX(points[i].stall_tas_kts, plotRect, b.maxTas);
+        const double xTextbook = tasToX(points[i].textbook_stall_tas_kts, plotRect, b.maxTas);
         const double xLimit = tasToX(points[i].speed_limit_tas_kts, plotRect, b.maxTas);
 
         if (i == 0) {
             stallPath.moveTo(xStall, y);
+            textbookStallPath.moveTo(xTextbook, y);
             limitPath.moveTo(xLimit, y);
         } else {
             stallPath.lineTo(xStall, y);
+            textbookStallPath.lineTo(xTextbook, y);
             limitPath.lineTo(xLimit, y);
         }
 
@@ -234,12 +286,19 @@ void FlightEnvelopeWidget::paintEvent(QPaintEvent * /*event*/)
         p.drawPath(polygonEnvelope);
     }
 
-    // Stall Boundary (Red/Coral)
+    // Optional Textbook 1.0g Constant-C_L,max Reference Overlay (off by default)
+    if (m_show_textbook_overlay) {
+        p.setPen(QPen(QColor(180, 195, 220, 155), 1.5, Qt::DashLine));
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(textbookStallPath);
+    }
+
+    // Primary Low-Speed Buffet / Stall Boundary (Red/Coral)
     p.setPen(QPen(QColor(255, 90, 90), 2.5));
     p.setBrush(Qt::NoBrush);
     p.drawPath(stallPath);
 
-    // High-Speed Boundary (VMO/MMO) (Cyan)
+    // High-Speed Boundary (VMO/MMO or VNE) (Cyan)
     p.setPen(QPen(QColor(0, 210, 255), 2.5));
     p.drawPath(limitPath);
 
@@ -260,18 +319,20 @@ void FlightEnvelopeWidget::paintEvent(QPaintEvent * /*event*/)
     QString bannerText;
     QColor bannerColor(180, 40, 40, 225);
 
-    if (opState.is_in_stall) {
+    if (opState.is_above_coffin_corner) {
         stateColor = QColor(255, 60, 60);
-        bannerText = "⚠ STALL REGIME (< VS1)";
+        bannerText = QString("⚠ ABOVE %1g COFFIN CORNER").arg(m_load_factor_g, 0, 'f', 1);
+    } else if (opState.is_in_stall) {
+        stateColor = QColor(255, 60, 60);
+        bannerText = (m_load_factor_g > 1.05)
+            ? QString("⚠ LOW-SPEED BUFFET (%1g)").arg(m_load_factor_g, 0, 'f', 1)
+            : "⚠ STALL REGIME (< VS1)";
     } else if (opState.is_overspeed) {
         stateColor = QColor(255, 60, 60);
-        bannerText = m_profile.is_piston ? "⚠ OVERSPEED (> VNE)" : "⚠ OVERSPEED (> VMO/MMO)";
-    } else if (opState.is_above_coffin_corner) {
-        stateColor = QColor(255, 60, 60);
-        bannerText = "⚠ ABOVE COFFIN CORNER";
+        bannerText = (!m_profile.has_mach_limit) ? "⚠ OVERSPEED (> VNE)" : "⚠ OVERSPEED (> VMO/MMO)";
     } else if (opState.is_coffin_corner_warning) {
         stateColor = QColor(255, 180, 0);
-        bannerText = "⚠ COFFIN CORNER (< 30 KT)";
+        bannerText = QString("⚠ COFFIN CORNER (%1g < 30 KT)").arg(m_load_factor_g, 0, 'f', 1);
         bannerColor = QColor(170, 105, 10, 225);
     }
 
@@ -280,11 +341,12 @@ void FlightEnvelopeWidget::paintEvent(QPaintEvent * /*event*/)
     p.drawEllipse(QPointF(curX, curY), 7.0, 7.0);
 
     // Floating Operating Readout Box (dynamically sized & clamped)
-    const QString stateSummary = QString("FL%1 | CAS %2 kt | TAS %3 kt | M %4 | Win %5 kt")
+    const QString stateSummary = QString("FL%1 | CAS %2 kt | TAS %3 kt | M %4 | %5g Win %6 kt")
         .arg(static_cast<int>(std::round(m_altitude_ft / 100.0)))
         .arg(static_cast<int>(std::round(opState.current_cas_kts)))
         .arg(static_cast<int>(std::round(opState.current_tas_kts)))
         .arg(opState.current_mach, 0, 'f', 2)
+        .arg(m_load_factor_g, 0, 'f', 1)
         .arg(static_cast<int>(std::round(opState.total_speed_window_kts)));
 
     const QFont boxFont("Segoe UI", 8, QFont::Bold);
@@ -321,17 +383,25 @@ void FlightEnvelopeWidget::paintEvent(QPaintEvent * /*event*/)
     const QFont titleFont("Segoe UI", 9, QFont::Bold);
     p.setFont(titleFont);
     p.setPen(QColor(220, 235, 255));
-    const double legendSpace = 195.0;
+    const double legendSpace = m_show_textbook_overlay ? 295.0 : 210.0;
     const int titleW = std::max(80, static_cast<int>(plotRect.width() - legendSpace));
     const QString titleStr = QFontMetrics(titleFont).elidedText(
         QString("ENVELOPE: %1").arg(QString::fromStdString(m_profile.name)), Qt::ElideRight, titleW);
     p.drawText(QRectF(plotRect.left(), 6.0, titleW, 20.0), Qt::AlignLeft | Qt::AlignVCenter, titleStr);
 
     p.setFont(QFont("Segoe UI", 8));
+    if (m_show_textbook_overlay) {
+        p.setPen(QColor(180, 195, 220));
+        p.drawText(QRectF(width() - 312.0, 6.0, 96.0, 20.0), Qt::AlignRight | Qt::AlignVCenter, "-- 1.0g Const CL");
+    }
     p.setPen(QColor(255, 90, 90));
-    p.drawText(QRectF(width() - 210.0, 6.0, 88.0, 20.0), Qt::AlignRight | Qt::AlignVCenter, "— Stall (VS1)");
+    const QString lowLegend = (m_profile.has_mach_limit)
+        ? QString("— Buffet (%1g)").arg(m_load_factor_g, 0, 'f', 1)
+        : QString("— Stall (%1g)").arg(m_load_factor_g, 0, 'f', 1);
+    p.drawText(QRectF(width() - 214.0, 6.0, 94.0, 20.0), Qt::AlignRight | Qt::AlignVCenter, lowLegend);
     p.setPen(QColor(0, 210, 255));
-    p.drawText(QRectF(width() - 118.0, 6.0, 96.0, 20.0), Qt::AlignRight | Qt::AlignVCenter, m_profile.is_piston ? "— VNE Limit" : "— VMO/MMO");
+    p.drawText(QRectF(width() - 118.0, 6.0, 96.0, 20.0), Qt::AlignRight | Qt::AlignVCenter,
+               (!m_profile.has_mach_limit) ? "— VNE Limit" : "— VMO/MMO");
 }
 
 void FlightEnvelopeWidget::mousePressEvent(QMouseEvent *event)
@@ -340,13 +410,18 @@ void FlightEnvelopeWidget::mousePressEvent(QMouseEvent *event)
         const AeroCore::HighAltitudeAirspeedState& activeAero = m_has_aero_state
             ? m_aero_state
             : AeroCore::CompressibilityModel::fromCAS(m_cas_kts, m_altitude_ft, m_delta_isa_c);
-        const AeroCore::AircraftOperatingState opState = AeroCore::FlightEnvelope::evaluateState(m_profile, m_altitude_ft, activeAero, m_delta_isa_c);
+        const AeroCore::AircraftOperatingState opState = AeroCore::FlightEnvelope::evaluateState(
+            m_profile, m_altitude_ft, activeAero, m_delta_isa_c, m_load_factor_g);
         const PlotBounds b = computePlotBounds(opState);
         if (!b.plotRect.contains(event->position())) return;
 
+        // Latch bounds for the duration of the drag to prevent runaway axis-zoom feedback
+        m_drag_bounds = b;
+        m_has_drag_bounds = true;
         m_dragging = true;
-        const double alt = yToAlt(event->position().y(), b.plotRect, b.maxAlt);
-        const double tas = xToTas(event->position().x(), b.plotRect, b.maxTas);
+
+        const double alt = yToAlt(event->position().y(), m_drag_bounds.plotRect, m_drag_bounds.maxAlt);
+        const double tas = xToTas(event->position().x(), m_drag_bounds.plotRect, m_drag_bounds.maxTas);
         const AeroCore::HighAltitudeAirspeedState aero = AeroCore::CompressibilityModel::fromTAS(tas, alt, m_delta_isa_c);
 
         setOperatingState(alt, aero, m_delta_isa_c);
@@ -356,15 +431,11 @@ void FlightEnvelopeWidget::mousePressEvent(QMouseEvent *event)
 
 void FlightEnvelopeWidget::mouseMoveEvent(QMouseEvent *event)
 {
-    if (m_dragging) {
-        const AeroCore::HighAltitudeAirspeedState& activeAero = m_has_aero_state
-            ? m_aero_state
-            : AeroCore::CompressibilityModel::fromCAS(m_cas_kts, m_altitude_ft, m_delta_isa_c);
-        const AeroCore::AircraftOperatingState opState = AeroCore::FlightEnvelope::evaluateState(m_profile, m_altitude_ft, activeAero, m_delta_isa_c);
-        const PlotBounds b = computePlotBounds(opState);
+    if (m_dragging && m_has_drag_bounds) {
+        m_drag_bounds.plotRect = computePlotRect();
 
-        const double alt = yToAlt(event->position().y(), b.plotRect, b.maxAlt);
-        const double tas = xToTas(event->position().x(), b.plotRect, b.maxTas);
+        const double alt = yToAlt(event->position().y(), m_drag_bounds.plotRect, m_drag_bounds.maxAlt);
+        const double tas = xToTas(event->position().x(), m_drag_bounds.plotRect, m_drag_bounds.maxTas);
         const AeroCore::HighAltitudeAirspeedState aero = AeroCore::CompressibilityModel::fromTAS(tas, alt, m_delta_isa_c);
 
         setOperatingState(alt, aero, m_delta_isa_c);
@@ -374,5 +445,9 @@ void FlightEnvelopeWidget::mouseMoveEvent(QMouseEvent *event)
 
 void FlightEnvelopeWidget::mouseReleaseEvent(QMouseEvent * /*event*/)
 {
-    m_dragging = false;
+    if (m_dragging) {
+        m_dragging = false;
+        m_has_drag_bounds = false;
+        update();
+    }
 }

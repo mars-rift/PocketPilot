@@ -1,0 +1,250 @@
+name: Release Windows x64
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+      - '[0-9]*.[0-9]*.[0-9]*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version override (e.g. 2.5.0)'
+        required: false
+        default: '2.5.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build Installer & Portable ZIP (win64)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release version
+        id: version
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch" -and "${{ inputs.version }}") {
+            $ver = "${{ inputs.version }}".TrimStart('v')
+            $tag = "v$ver"
+          } else {
+            $tag = "${{ github.ref_name }}"
+            $ver = $tag.TrimStart('v')
+          }
+          if ($ver -notmatch '^\d+\.\d+\.\d+') {
+            throw "Invalid semantic version derived from '$tag': '$ver'"
+          }
+          "version=$ver" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          Write-Host "Release version: $ver (tag: $tag)"
+
+      - name: Set up MSVC x64 developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Qt 6.11.1 (win64_msvc2022_64 + qtsvg)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.11.1'
+          target: 'desktop'
+          arch: 'win64_msvc2022_64'
+          modules: 'qtsvg'
+          cache: true
+
+      - name: Configure CMake (Release — AeroCore, Tests, Qt 6 GUI)
+        shell: pwsh
+        run: |
+          $qtPrefix = $env:QT_ROOT_DIR
+          if (-not $qtPrefix) {
+            throw "Qt root directory environment variable (QT_ROOT_DIR) was not set."
+          }
+          Write-Host "Using Qt prefix: $qtPrefix"
+          cmake -S . -B build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded `
+            -DCMAKE_PREFIX_PATH="$qtPrefix" `
+            -DPOCKETPILOT_BUILD_GUI=ON `
+            -DPOCKETPILOT_BUILD_TESTS=ON
+
+      - name: Build PocketPilot & AeroCore tests (Release)
+        run: cmake --build build --config Release
+
+      - name: Run headless AeroCore verification tests (CTest)
+        run: ctest --test-dir build --output-on-failure -V
+
+      - name: Stage portable bundle with windeployqt
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.version.outputs.version }}"
+          $qtPrefix = $env:QT_ROOT_DIR
+          $windeployqt = Join-Path $qtPrefix "bin\windeployqt.exe"
+          $portableDir = Join-Path $PWD "dist\PocketPilot-v$ver-win64-portable"
+
+          New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
+          Copy-Item "build\PocketPilot.exe" -Destination $portableDir -Force
+
+          & $windeployqt --release --compiler-runtime --no-translations --no-opengl-sw "$portableDir\PocketPilot.exe"
+          if ($LASTEXITCODE -ne 0) {
+            throw "windeployqt failed with exit code $LASTEXITCODE"
+          }
+
+          # Ensure self-contained MSVC CRT DLLs are bundled instead of a standalone vc_redist installer
+          $redistExe = Get-ChildItem -Path $portableDir -Filter "vc_redist*.exe" -ErrorAction SilentlyContinue
+          if ($redistExe) {
+            $crtDlls = $null
+            if ($env:VCToolsRedistDir) {
+              $crtDir = Get-ChildItem -Path (Join-Path $env:VCToolsRedistDir "x64") -Directory -Filter "Microsoft.VC*.CRT" -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($crtDir) {
+                $crtDlls = Get-ChildItem -Path $crtDir.FullName -Filter "*.dll" -ErrorAction SilentlyContinue
+              }
+            }
+            if ($crtDlls) {
+              Copy-Item $crtDlls.FullName -Destination $portableDir -Force
+              Remove-Item $redistExe.FullName -Force
+            }
+          }
+
+          # Ensure qt.conf points to local plugin folders
+          Set-Content -Path (Join-Path $portableDir "qt.conf") -Value "[Paths]`r`nPlugins = .`r`n" -Encoding ASCII
+
+          # Write portable README
+          $readme = @"
+          PocketPilot v$ver (Windows x64 Portable Release)
+          ===================================================
+
+          How to Run:
+          -----------
+          Extract the entire folder anywhere on your PC and double-click:
+            PocketPilot.exe
+
+          Requirements:
+          -------------
+          - Windows 10 or Windows 11 (64-bit / x64)
+          - No separate Qt or Visual C++ Redistributable installation required.
+            All Qt 6.11.1 runtime libraries, plugins, and MSVC C++ runtime DLLs
+            are bundled alongside PocketPilot.exe.
+
+          Notes:
+          ------
+          Keep PocketPilot.exe in the same folder as the included .dll files,
+          qt.conf, and plugin subfolders (platforms, styles, imageformats, etc.).
+          Reference & training tool only - not certified for primary flight navigation.
+          "@
+          Set-Content -Path (Join-Path $portableDir "README.txt") -Value $readme -Encoding UTF8
+
+          # Verify essential deployed Qt artifacts exist
+          foreach ($rel in @("PocketPilot.exe", "Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "Qt6Svg.dll", "platforms\qwindows.dll", "iconengines\qsvgicon.dll")) {
+            $full = Join-Path $portableDir $rel
+            if (-not (Test-Path $full)) {
+              throw "Missing required deployed file: $rel"
+            }
+          }
+
+      - name: Smoke-test deployed PocketPilot.exe (offscreen launch check)
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.version.outputs.version }}"
+          $portableDir = Join-Path $PWD "dist\PocketPilot-v$ver-win64-portable"
+          $exe = Join-Path $portableDir "PocketPilot.exe"
+          $psi = [System.Diagnostics.ProcessStartInfo]::new($exe)
+          $psi.WorkingDirectory = $portableDir
+          $psi.UseShellExecute = $false
+          $psi.Environment["QT_QPA_PLATFORM"] = "offscreen"
+          $proc = [System.Diagnostics.Process]::Start($psi)
+          Start-Sleep -Seconds 3
+          if ($proc.HasExited) {
+            throw "PocketPilot.exe exited prematurely during offscreen smoke test (ExitCode: $($proc.ExitCode))."
+          }
+          $proc.Kill()
+          $proc.WaitForExit()
+          Write-Host "Smoke test passed: PocketPilot.exe loaded cleanly and stayed running."
+
+      - name: Create portable ZIP archive
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.version.outputs.version }}"
+          $portableDir = Join-Path $PWD "dist\PocketPilot-v$ver-win64-portable"
+          $zipPath = Join-Path $PWD "dist\PocketPilot-v$ver-win64-portable.zip"
+          if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+          Compress-Archive -Path $portableDir -DestinationPath $zipPath -CompressionLevel Optimal
+          Write-Host "Created portable archive: $zipPath"
+
+      - name: Compile Inno Setup Windows installer
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.version.outputs.version }}"
+          $sourceDir = (Resolve-Path (Join-Path $PWD "dist\PocketPilot-v$ver-win64-portable")).Path
+          $outputDir = (Resolve-Path (Join-Path $PWD "dist")).Path
+
+          $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          if (-not $iscc) {
+            $defaultIscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+            if (Test-Path $defaultIscc) {
+              $iscc = $defaultIscc
+            }
+          }
+          if (-not $iscc) {
+            Write-Host "Inno Setup not found; installing via Chocolatey..."
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          if (-not (Test-Path $iscc)) {
+            throw "ISCC.exe could not be located."
+          }
+
+          Write-Host "Using ISCC: $iscc"
+          & $iscc /O+ "/DAppVersion=$ver" "/DSourceDir=$sourceDir" "/DOutputDir=$outputDir" "installer\PocketPilot.iss"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Inno Setup failed with exit code $LASTEXITCODE"
+          }
+
+          $setupPath = Join-Path $outputDir "PocketPilot-v$ver-win64-setup.exe"
+          if (-not (Test-Path $setupPath)) {
+            throw "Expected installer was not produced: $setupPath"
+          }
+          Write-Host "Created setup installer: $setupPath"
+
+      - name: Generate SHA-256 checksums
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.version.outputs.version }}"
+          $distDir = Join-Path $PWD "dist"
+          $files = @(
+            "PocketPilot-v$ver-win64-setup.exe",
+            "PocketPilot-v$ver-win64-portable.zip"
+          )
+          $lines = foreach ($name in $files) {
+            $hash = (Get-FileHash -Path (Join-Path $distDir $name) -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $name"
+          }
+          Set-Content -Path (Join-Path $distDir "SHA256SUMS.txt") -Value $lines -Encoding ASCII
+          Get-Content (Join-Path $distDir "SHA256SUMS.txt")
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: PocketPilot-v${{ steps.version.outputs.version }}-win64
+          path: |
+            dist/PocketPilot-v${{ steps.version.outputs.version }}-win64-setup.exe
+            dist/PocketPilot-v${{ steps.version.outputs.version }}-win64-portable.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: PocketPilot v${{ steps.version.outputs.version }}
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          files: |
+            dist/PocketPilot-v${{ steps.version.outputs.version }}-win64-setup.exe
+            dist/PocketPilot-v${{ steps.version.outputs.version }}-win64-portable.zip
+            dist/SHA256SUMS.txt

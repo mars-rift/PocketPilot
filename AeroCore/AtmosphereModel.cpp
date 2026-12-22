@@ -13,7 +13,7 @@ double isaTemperatureKelvinFromMeters(double alt_m)
     if (alt_m <= AtmosphereModel::H_STRATO2_M) {
         return AtmosphereModel::T_TROPO_K;
     }
-    return AtmosphereModel::T_TROPO_K + AtmosphereModel::LAPSE_STRATO2_K_M * (alt_m - AtmosphereModel::H_STRATO2_M);
+    return std::max(1.0, AtmosphereModel::T_TROPO_K + AtmosphereModel::LAPSE_STRATO2_K_M * (alt_m - AtmosphereModel::H_STRATO2_M));
 }
 
 double standardPressurePaFromMeters(double alt_m)
@@ -30,6 +30,43 @@ double standardPressurePaFromMeters(double alt_m)
     const double t_k = isaTemperatureKelvinFromMeters(alt_m);
     const double exponent = -AtmosphereModel::G0 / (AtmosphereModel::LAPSE_STRATO2_K_M * AtmosphereModel::R_AIR);
     return AtmosphereModel::P_STRATO2_PA * std::pow(t_k / AtmosphereModel::T_TROPO_K, exponent);
+}
+
+// Integrates delta_isa / T_ISA(z) dz over a single ICAO layer [z0_m, z1_m] (meters, z0_m <= z1_m).
+double integrateTemperatureErrorLayerM(double z0_m, double z1_m, double delta_isa_k)
+{
+    if (z1_m <= z0_m || std::abs(delta_isa_k) < 1e-12) {
+        return 0.0;
+    }
+
+    double sum_m = 0.0;
+
+    // Layer 1: Troposphere (z <= 11 km, lapse = -0.0065 K/m)
+    if (z0_m < AtmosphereModel::H_TROPO_M) {
+        const double a = z0_m;
+        const double b = std::min(z1_m, AtmosphereModel::H_TROPO_M);
+        const double t_a = isaTemperatureKelvinFromMeters(a);
+        const double t_b = isaTemperatureKelvinFromMeters(b);
+        sum_m += (delta_isa_k / AtmosphereModel::LAPSE_RATE_K_M) * std::log(t_b / t_a);
+    }
+
+    // Layer 2: Isothermal Lower Stratosphere (11 km .. 20 km, T = 216.65 K)
+    if (z1_m > AtmosphereModel::H_TROPO_M && z0_m < AtmosphereModel::H_STRATO2_M) {
+        const double a = std::max(z0_m, AtmosphereModel::H_TROPO_M);
+        const double b = std::min(z1_m, AtmosphereModel::H_STRATO2_M);
+        sum_m += (delta_isa_k / AtmosphereModel::T_TROPO_K) * (b - a);
+    }
+
+    // Layer 3: Mid-Stratosphere (z > 20 km, lapse = +0.001 K/m)
+    if (z1_m > AtmosphereModel::H_STRATO2_M) {
+        const double a = std::max(z0_m, AtmosphereModel::H_STRATO2_M);
+        const double b = z1_m;
+        const double t_a = isaTemperatureKelvinFromMeters(a);
+        const double t_b = isaTemperatureKelvinFromMeters(b);
+        sum_m += (delta_isa_k / AtmosphereModel::LAPSE_STRATO2_K_M) * std::log(t_b / t_a);
+    }
+
+    return sum_m;
 }
 
 } // namespace
@@ -106,6 +143,24 @@ double AtmosphereModel::pressureAltitudeFromPa(double pressure_pa)
     return alt_m * M_TO_FT;
 }
 
+double AtmosphereModel::geopotentialToGeometricFt(double geopotential_ft)
+{
+    if (!std::isfinite(geopotential_ft)) return 0.0;
+    const double h_m = geopotential_ft * FT_TO_M;
+    const double denom = EARTH_RADIUS_M - h_m;
+    if (denom <= 1.0) return geopotential_ft;
+    return ((EARTH_RADIUS_M * h_m) / denom) * M_TO_FT;
+}
+
+double AtmosphereModel::geometricToGeopotentialFt(double geometric_ft)
+{
+    if (!std::isfinite(geometric_ft)) return 0.0;
+    const double z_m = geometric_ft * FT_TO_M;
+    const double denom = EARTH_RADIUS_M + z_m;
+    if (denom <= 1.0) return geometric_ft;
+    return ((EARTH_RADIUS_M * z_m) / denom) * M_TO_FT;
+}
+
 double AtmosphereModel::speedOfSoundKts(double temp_k)
 {
     if (!std::isfinite(temp_k) || temp_k < 1.0) temp_k = 1.0;
@@ -159,6 +214,33 @@ double AtmosphereModel::calculatePressureAltitudeQNH(double indicated_alt_ft, do
 }
 
 double AtmosphereModel::calculateTrueAltitude(double indicated_alt_ft, double pressure_alt_ft, double oat_c, double station_elev_ft)
+{
+    if (!std::isfinite(indicated_alt_ft)) indicated_alt_ft = 0.0;
+    if (!std::isfinite(pressure_alt_ft)) pressure_alt_ft = indicated_alt_ft;
+    if (!std::isfinite(oat_c)) oat_c = isaTemperatureC(pressure_alt_ft);
+    if (!std::isfinite(station_elev_ft)) station_elev_ft = 0.0;
+
+    // Exact ICAO Doc 8168 (PANS-OPS) multi-layer hydrostatic column integration:
+    // dH_true = (T_actual(z) / T_ISA(z)) dz_p = (1 + deltaISA / T_ISA(z)) dz_p
+    // Integrated from QNH station pressure altitude (z_st) to aircraft pressure altitude (z_ac).
+    const double t_isa_ac_c = isaTemperatureC(pressure_alt_ft);
+    const double delta_isa_k = std::max(1.0, oat_c + 273.15) - std::max(1.0, t_isa_ac_c + 273.15);
+
+    const double pa_offset_ft = pressure_alt_ft - indicated_alt_ft;
+    const double z_station_m = (station_elev_ft + pa_offset_ft) * FT_TO_M;
+    const double z_aircraft_m = pressure_alt_ft * FT_TO_M;
+
+    double delta_h_m = 0.0;
+    if (z_aircraft_m >= z_station_m) {
+        delta_h_m = integrateTemperatureErrorLayerM(z_station_m, z_aircraft_m, delta_isa_k);
+    } else {
+        delta_h_m = -integrateTemperatureErrorLayerM(z_aircraft_m, z_station_m, delta_isa_k);
+    }
+
+    return indicated_alt_ft + (delta_h_m * M_TO_FT);
+}
+
+double AtmosphereModel::calculateTrueAltitudeE6B(double indicated_alt_ft, double pressure_alt_ft, double oat_c, double station_elev_ft)
 {
     if (!std::isfinite(indicated_alt_ft)) indicated_alt_ft = 0.0;
     if (!std::isfinite(pressure_alt_ft)) pressure_alt_ft = indicated_alt_ft;

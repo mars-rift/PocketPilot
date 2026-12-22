@@ -12,6 +12,11 @@ using AeroCore::PI;
 using AeroCore::DEG2RAD;
 using AeroCore::RAD2DEG;
 
+namespace {
+constexpr double MIN_RATE_VALUE = 1.0;
+constexpr double MAX_RATE_VALUE = 10000.0;
+} // namespace
+
 E6BCircularWidget::E6BCircularWidget(QWidget *parent)
     : QWidget(parent)
 {
@@ -20,6 +25,14 @@ E6BCircularWidget::E6BCircularWidget(QWidget *parent)
     setMouseTracking(true);
     setSpeedRate(150.0); // Default 150 kts (rate arrow 60 aligned with 15)
     m_cursor_angle_deg = valueToAngle(15.0);
+}
+
+double E6BCircularWidget::normalizeToDecade(double val)
+{
+    if (!std::isfinite(val) || val <= 0.0) return 10.0;
+    while (val >= 100.0) val /= 10.0;
+    while (val < 10.0) val *= 10.0;
+    return val;
 }
 
 double E6BCircularWidget::valueToAngle(double val) const
@@ -39,50 +52,64 @@ double E6BCircularWidget::angleToValue(double angle_deg) const
     return 10.0 * std::pow(10.0, logFrac);
 }
 
-double E6BCircularWidget::currentRateBaseValue() const
+void E6BCircularWidget::syncRotationFromRate()
 {
+    const double baseVal = normalizeToDecade(m_rate_value);
+    const double targetOuterAngle = valueToAngle(baseVal);
     const double rateArrowInnerAngle = valueToAngle(60.0);
-    const double rateOuterAngle = rateArrowInnerAngle + m_inner_rotation_deg;
-    return angleToValue(rateOuterAngle);
+    m_inner_rotation_deg = targetOuterAngle - rateArrowInnerAngle;
+}
+
+void E6BCircularWidget::rotateRateByDegrees(double delta_deg)
+{
+    if (!std::isfinite(delta_deg) || std::abs(delta_deg) < 1e-9) return;
+    // On a circular logarithmic scale, 360° corresponds to exactly one decade (factor of 10)
+    const double factor = std::pow(10.0, delta_deg / 360.0);
+    m_rate_value = std::clamp(m_rate_value * factor, MIN_RATE_VALUE, MAX_RATE_VALUE);
+    syncRotationFromRate();
+}
+
+double E6BCircularWidget::currentOuterValue() const
+{
+    return angleToValue(m_cursor_angle_deg);
+}
+
+double E6BCircularWidget::currentInnerMinutes() const
+{
+    return angleToValue(m_cursor_angle_deg - m_inner_rotation_deg);
+}
+
+double E6BCircularWidget::currentScaledOuterValue() const
+{
+    // Exact distance/fuel corresponding to m_rate_value (per 60 min) over currentInnerMinutes():
+    // Eliminates the 10x wrap-around jump when the hairline crosses the 10/100 index.
+    return m_rate_value * (currentInnerMinutes() / 60.0);
 }
 
 void E6BCircularWidget::emitCursorValues()
 {
-    const double outerVal = angleToValue(m_cursor_angle_deg);
-    const double innerVal = angleToValue(m_cursor_angle_deg - m_inner_rotation_deg);
-    emit cursorChanged(outerVal, innerVal);
+    emit cursorChanged(currentOuterValue(), currentInnerMinutes());
 }
 
 void E6BCircularWidget::setSpeedRate(double speed_kts)
 {
-    double val = speed_kts;
-    double decade = 1.0;
-    if (std::isfinite(val) && val > 0.0) {
-        while (val >= 100.0) { val /= 10.0; decade *= 10.0; }
-        while (val < 10.0) { val *= 10.0; decade /= 10.0; }
+    if (std::isfinite(speed_kts) && speed_kts > 0.0) {
+        m_rate_value = std::clamp(speed_kts, MIN_RATE_VALUE, MAX_RATE_VALUE);
     } else {
-        val = 10.0;
+        m_rate_value = 10.0;
     }
-    m_rate_decade = decade;
-
-    const double targetOuterAngle = valueToAngle(val);
-    const double rateArrowInnerAngle = valueToAngle(60.0);
-    m_inner_rotation_deg = targetOuterAngle - rateArrowInnerAngle;
+    syncRotationFromRate();
     update();
-    emit rateChanged(val * m_rate_decade);
+    emit rateChanged(m_rate_value);
+    emitCursorValues();
 }
 
 void E6BCircularWidget::setHairlineCursor(double outer_val)
 {
-    double val = outer_val;
-    if (std::isfinite(val) && val > 0.0) {
-        while (val >= 100.0) val /= 10.0;
-        while (val < 10.0) val *= 10.0;
-    } else {
-        val = 10.0;
-    }
+    const double val = normalizeToDecade(outer_val);
     m_cursor_angle_deg = valueToAngle(val);
     update();
+    emitCursorValues();
 }
 
 void E6BCircularWidget::paintEvent(QPaintEvent * /*event*/)
@@ -302,28 +329,21 @@ void E6BCircularWidget::paintEvent(QPaintEvent * /*event*/)
     p.drawEllipse(center, 5.0, 5.0);
 
     // Live Readout Display Panel (Bottom Overlay)
-    const double outerVal = angleToValue(m_cursor_angle_deg);
-    const double innerVal = angleToValue(m_cursor_angle_deg - m_inner_rotation_deg);
-    const double rateBase = currentRateBaseValue();
-    const double scaledRate = rateBase * m_rate_decade;
-    const double scaledOuter = outerVal * m_rate_decade;
+    const double outerScale = currentOuterValue();
+    const double innerTimeMin = currentInnerMinutes();
+    const double rateScale = normalizeToDecade(m_rate_value);
+    const double exactOuter = currentScaledOuterValue();
 
-    QString readout;
-    if (std::abs(m_rate_decade - 1.0) < 0.01) {
-        readout = QString("Rate [60]: %1   |   Outer: %2   |   Inner Time: %3 min (%4)")
-            .arg(rateBase, 0, 'f', 1)
-            .arg(outerVal, 0, 'f', 1)
-            .arg(innerVal, 0, 'f', 1)
-            .arg(QString::fromStdString(AeroCore::NavigationCore::formatTime(innerVal)));
-    } else {
-        readout = QString("Rate [60]: %1 (%2)   |   Outer: %3 (%4)   |   Inner Time: %5 min (%6)")
-            .arg(rateBase, 0, 'f', 1)
-            .arg(scaledRate, 0, 'f', 0)
-            .arg(outerVal, 0, 'f', 1)
-            .arg(scaledOuter, 0, 'f', 0)
-            .arg(innerVal, 0, 'f', 1)
-            .arg(QString::fromStdString(AeroCore::NavigationCore::formatTime(innerVal)));
-    }
+    const int rateDecimals = (m_rate_value < 100.0) ? 1 : 0;
+    const int outerDecimals = (exactOuter < 100.0) ? 1 : 0;
+
+    const QString readout = QString("Rate [60]: %1 (Idx %2)   |   Outer: %3 (Idx %4)   |   Time: %5 min (%6)")
+        .arg(m_rate_value, 0, 'f', rateDecimals)
+        .arg(rateScale, 0, 'f', 1)
+        .arg(exactOuter, 0, 'f', outerDecimals)
+        .arg(outerScale, 0, 'f', 1)
+        .arg(innerTimeMin, 0, 'f', 1)
+        .arg(QString::fromStdString(AeroCore::NavigationCore::formatTime(innerTimeMin)));
 
     QRectF readoutRect(10, height() - 30, width() - 20, 24);
     p.setPen(QPen(QColor(40, 54, 72), 1));
@@ -376,11 +396,11 @@ void E6BCircularWidget::mouseMoveEvent(QMouseEvent *event)
         if (deltaAngle > 180.0) deltaAngle -= 360.0;
         if (deltaAngle < -180.0) deltaAngle += 360.0;
 
-        m_inner_rotation_deg += deltaAngle;
+        rotateRateByDegrees(deltaAngle);
         m_last_mouse_angle = mouseAngle;
         update();
 
-        emit rateChanged(currentRateBaseValue() * m_rate_decade);
+        emit rateChanged(m_rate_value);
         emitCursorValues();
     } else if (m_dragging_cursor) {
         m_cursor_angle_deg = mouseAngle;
@@ -405,8 +425,8 @@ void E6BCircularWidget::wheelEvent(QWheelEvent *event)
         m_cursor_angle_deg += numSteps * 2.0;
         emitCursorValues();
     } else {
-        m_inner_rotation_deg += numSteps * 2.0;
-        emit rateChanged(currentRateBaseValue() * m_rate_decade);
+        rotateRateByDegrees(numSteps * 2.0);
+        emit rateChanged(m_rate_value);
         emitCursorValues();
     }
     update();

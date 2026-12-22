@@ -10,10 +10,10 @@ namespace AeroCore {
 struct AircraftProfile {
     std::string name;
     std::string category;
-    double vs0_kts;               // Stall speed landing config (CAS kts)
-    double vs1_kts;               // Stall speed clean config (CAS kts)
+    double vs0_kts;               // Stall speed landing config at sea level (CAS kts)
+    double vs1_kts;               // Stall speed clean config at sea level (CAS kts)
     double vmo_kts;               // Max operating speed / VNE (CAS kts)
-    double mmo;                   // Max operating Mach number
+    double mmo;                   // Max operating Mach number (0.0 if VNE-only / non-Mach-limited)
     double service_ceiling_ft;    // Certified service ceiling (ft)
     double typical_cruise_alt_ft; // Typical cruise altitude (ft)
     double typical_cruise_mach;   // Typical cruise Mach
@@ -23,17 +23,20 @@ struct AircraftProfile {
     double fuel_capacity;         // Total usable fuel (Gal or lbs)
     double climb_rate_fpm;        // Initial climb rate (FPM)
     double descent_rate_fpm;      // Typical descent rate (FPM)
+    bool has_mach_limit = true;   // False for subsonic GA VNE-only aircraft without MMO
 };
 
 struct EnvelopePoint {
-    double altitude_ft;
-    double stall_tas_kts;
-    double vmo_tas_kts;
-    double mmo_tas_kts;
-    double speed_limit_tas_kts;
-    double stall_mach;
-    double speed_limit_mach;
-    double buffet_margin_kts;
+    double altitude_ft = 0.0;
+    double stall_tas_kts = 0.0;          // Primary low-speed buffet/stall TAS (transonic C_L,max(M) + load factor n)
+    double textbook_stall_tas_kts = 0.0; // Optional textbook 1.0g constant-C_L,max stall TAS reference
+    double vmo_tas_kts = 0.0;
+    double mmo_tas_kts = 0.0;
+    double speed_limit_tas_kts = 0.0;
+    double stall_mach = 0.0;
+    double speed_limit_mach = 0.0;
+    double buffet_margin_kts = 0.0;
+    double cl_max_ratio = 1.0;           // C_L,max(M_stall) / C_L,max,0 transonic degradation factor
 };
 
 struct AircraftOperatingState {
@@ -41,13 +44,18 @@ struct AircraftOperatingState {
     double current_cas_kts = 0.0;
     double current_mach = 0.0;
     double current_tas_kts = 0.0;
-    double stall_tas_kts = 0.0;
+    double load_factor_g = 1.3;
+    double cl_max_ratio = 1.0;           // C_L,max(M) / C_L,max,0 at low-speed buffet boundary
+    double stall_tas_kts = 0.0;          // Primary low-speed buffet/stall TAS (at load_factor_g)
+    double textbook_stall_tas_kts = 0.0; // Textbook 1.0g constant-C_L,max reference stall TAS
     double limit_tas_kts = 0.0;
     double low_speed_margin_kts = 0.0;
     double high_speed_margin_kts = 0.0;
     double total_speed_window_kts = 0.0;
     double crossover_alt_ft = 0.0;
     double coffin_corner_alt_ft = 0.0;
+    bool has_crossover = true;
+    bool has_coffin_corner = true;
     bool is_in_stall = false;
     bool is_overspeed = false;
     bool is_coffin_corner_warning = false; // Window <= 30 kts (including at/above coffin corner)
@@ -56,23 +64,50 @@ struct AircraftOperatingState {
 
 class FlightEnvelope {
 public:
-    // Get standard aircraft profile presets
+    static constexpr double DEFAULT_LOAD_FACTOR_G = 1.3; // Standard ICAO/FAA high-altitude maneuver buffet margin
+
+    // Get standard aircraft profile presets (representative mid-cruise nominal weight)
     static std::vector<AircraftProfile> getPresets();
+
+    // Sea-level clean stall Equivalent Airspeed corresponding to profile.vs1_kts CAS
+    static double seaLevelStallEasKts(const AircraftProfile& profile);
+
+    // Transonic compressibility C_L,max(M) / C_L,max,0 degradation factor (<= 1.0)
+    static double transonicClMaxRatio(double mach, double mmo, bool has_mach_limit = true);
+
+    // Solve primary low-speed stall/buffet Mach at altitude_ft for given load factor n
+    static double calculateLowSpeedBuffetMach(const AircraftProfile& profile, double altitude_ft, double delta_isa_c = 0.0, double load_factor_g = DEFAULT_LOAD_FACTOR_G);
 
     // Calculate exact analytical crossover altitude (ft) where constant CAS matches MMO
     static double calculateCrossoverAltitude(double cas_kts, double mmo, double delta_isa_c = 0.0);
 
-    // Calculate aerodynamic ceiling / Coffin Corner altitude (ft)
-    static double calculateCoffinCornerAltitude(const AircraftProfile& profile, double delta_isa_c = 0.0);
+    // Calculate realistic aerodynamic Coffin Corner altitude (ft) where low-speed buffet meets VMO/MMO
+    // Returns 0.0 for VNE-only aircraft without a Mach limit.
+    static double calculateCoffinCornerAltitude(const AircraftProfile& profile, double delta_isa_c = 0.0, double load_factor_g = DEFAULT_LOAD_FACTOR_G);
 
     // Generate discrete points for 2D flight envelope chart
-    static std::vector<EnvelopePoint> generateEnvelope(const AircraftProfile& profile, double max_alt_ft = 50000.0, double delta_isa_c = 0.0, int steps = 100);
+    static std::vector<EnvelopePoint> generateEnvelope(
+        const AircraftProfile& profile,
+        double max_alt_ft = 50000.0,
+        double delta_isa_c = 0.0,
+        int steps = 100,
+        double load_factor_g = DEFAULT_LOAD_FACTOR_G);
 
     // Evaluate current operating state within envelope from CAS
-    static AircraftOperatingState evaluateState(const AircraftProfile& profile, double altitude_ft, double cas_kts, double delta_isa_c = 0.0);
+    static AircraftOperatingState evaluateState(
+        const AircraftProfile& profile,
+        double altitude_ft,
+        double cas_kts,
+        double delta_isa_c = 0.0,
+        double load_factor_g = DEFAULT_LOAD_FACTOR_G);
 
     // Evaluate current operating state within envelope from a pre-solved airspeed state
-    static AircraftOperatingState evaluateState(const AircraftProfile& profile, double altitude_ft, const HighAltitudeAirspeedState& aero, double delta_isa_c = 0.0);
+    static AircraftOperatingState evaluateState(
+        const AircraftProfile& profile,
+        double altitude_ft,
+        const HighAltitudeAirspeedState& aero,
+        double delta_isa_c = 0.0,
+        double load_factor_g = DEFAULT_LOAD_FACTOR_G);
 };
 
 } // namespace AeroCore

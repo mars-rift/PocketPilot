@@ -1,0 +1,25 @@
+name: AeroCore Headless CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  aerocore-windows:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        config: [ Debug, Release ]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure CMake (Headless AeroCore + Tests)
+        run: cmake -S . -B build -DPOCKETPILOT_BUILD_GUI=OFF -DPOCKETPILOT_BUILD_TESTS=ON
+
+      - name: Build (${{ matrix.config }})
+        run: cmake --build build --config ${{ matrix.config }}
+
+      - name: Run CTest Verification (${{ matrix.config }})
+        run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure

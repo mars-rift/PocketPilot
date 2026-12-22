@@ -1,8 +1,41 @@
 #include "FlightEnvelope.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace AeroCore {
+
+namespace {
+
+// Smooth monotonic transonic C_L,max degradation parameters:
+// Onset at mu = M / MMO = 0.45; reaches ~0.581 of low-speed C_L,max at M = MMO (c_b = 0.72),
+// guaranteeing Phi(M) = M^2 * k_CL(M) is strictly increasing for unique buffet Mach inversion.
+constexpr double TRANSONIC_ONSET_RATIO = 0.45;
+constexpr double TRANSONIC_BUFFET_COEFF = 0.72;
+
+double sanitizeLoadFactor(double load_factor_g)
+{
+    if (!std::isfinite(load_factor_g)) return FlightEnvelope::DEFAULT_LOAD_FACTOR_G;
+    return std::clamp(load_factor_g, 0.5, 4.0);
+}
+
+double computeHighSpeedLimitTasKts(const AircraftProfile& profile, const AtmosphereState& atmo, double altitude_ft, double delta_isa_c, double* out_vmo_tas = nullptr, double* out_mmo_tas = nullptr)
+{
+    const HighAltitudeAirspeedState vmo_state = CompressibilityModel::fromCAS(profile.vmo_kts, altitude_ft, delta_isa_c);
+    const double vmo_tas = vmo_state.tas_kts;
+    if (out_vmo_tas) *out_vmo_tas = vmo_tas;
+
+    if (profile.has_mach_limit && profile.mmo > 0.0) {
+        const double mmo_tas = profile.mmo * atmo.speed_of_sound_kts;
+        if (out_mmo_tas) *out_mmo_tas = mmo_tas;
+        return std::min(vmo_tas, mmo_tas);
+    }
+
+    if (out_mmo_tas) *out_mmo_tas = vmo_tas;
+    return vmo_tas;
+}
+
+} // namespace
 
 std::vector<AircraftProfile> FlightEnvelope::getPresets()
 {
@@ -12,8 +45,8 @@ std::vector<AircraftProfile> FlightEnvelope::getPresets()
             "General Aviation Single",
             40.0,   // VS0
             48.0,   // VS1
-            163.0,  // VNE
-            0.35,   // Aerodynamic MMO guard
+            163.0,  // VNE (IAS/CAS limit only)
+            0.0,    // Non-Mach-limited VNE aircraft
             14000.0,// Service Ceiling
             6000.0, // Cruise Alt
             0.18,   // Cruise Mach (~115 kts)
@@ -22,7 +55,8 @@ std::vector<AircraftProfile> FlightEnvelope::getPresets()
             false,  // GPH
             53.0,   // Gal
             730.0,  // Climb FPM
-            500.0   // Descent FPM
+            500.0,  // Descent FPM
+            false   // has_mach_limit
         },
         {
             "Beechcraft King Air 350",
@@ -39,7 +73,8 @@ std::vector<AircraftProfile> FlightEnvelope::getPresets()
             true,   // PPH
             3611.0, // lbs
             1500.0, // Climb FPM
-            1200.0  // Descent FPM
+            1200.0, // Descent FPM
+            true    // has_mach_limit
         },
         {
             "Cessna Citation CJ4 (Gen2)",
@@ -56,7 +91,8 @@ std::vector<AircraftProfile> FlightEnvelope::getPresets()
             true,   // PPH
             5828.0, // lbs
             3800.0, // Climb FPM
-            2000.0  // Descent FPM
+            2000.0, // Descent FPM
+            true    // has_mach_limit
         },
         {
             "Boeing 737-800",
@@ -73,7 +109,8 @@ std::vector<AircraftProfile> FlightEnvelope::getPresets()
             true,   // PPH
             46063.0,// lbs
             2500.0, // Climb FPM
-            1800.0  // Descent FPM
+            1800.0, // Descent FPM
+            true    // has_mach_limit
         },
         {
             "Gulfstream G650ER",
@@ -90,7 +127,8 @@ std::vector<AircraftProfile> FlightEnvelope::getPresets()
             true,   // PPH
             48200.0,// lbs
             4000.0, // Climb FPM
-            2500.0  // Descent FPM
+            2500.0, // Descent FPM
+            true    // has_mach_limit
         },
         {
             "Learjet 45",
@@ -107,7 +145,8 @@ std::vector<AircraftProfile> FlightEnvelope::getPresets()
             true,   // PPH
             6062.0, // lbs
             3200.0, // Climb FPM
-            2000.0  // Descent FPM
+            2000.0, // Descent FPM
+            true    // has_mach_limit
         },
         {
             "Airbus A350-1000",
@@ -124,7 +163,8 @@ std::vector<AircraftProfile> FlightEnvelope::getPresets()
             true,   // PPH
             278000.0,// lbs
             2800.0, // Climb FPM
-            2000.0  // Descent FPM
+            2000.0, // Descent FPM
+            true    // has_mach_limit
         },
         {
             "Boeing 777F",
@@ -141,9 +181,76 @@ std::vector<AircraftProfile> FlightEnvelope::getPresets()
             true,   // PPH
             320800.0,// lbs
             2600.0, // Climb FPM
-            1900.0  // Descent FPM
+            1900.0, // Descent FPM
+            true    // has_mach_limit
         }
     };
+}
+
+double FlightEnvelope::seaLevelStallEasKts(const AircraftProfile& profile)
+{
+    if (!std::isfinite(profile.vs1_kts) || profile.vs1_kts <= 0.0) return 0.0;
+    return CompressibilityModel::fromCAS(profile.vs1_kts, 0.0, 0.0).eas_kts;
+}
+
+double FlightEnvelope::transonicClMaxRatio(double mach, double mmo, bool has_mach_limit)
+{
+    if (!has_mach_limit || !std::isfinite(mach) || !std::isfinite(mmo) || mmo <= 0.0 || mach <= 0.0) {
+        return 1.0;
+    }
+
+    const double mu = mach / mmo;
+    if (mu <= TRANSONIC_ONSET_RATIO) {
+        return 1.0;
+    }
+
+    // Clamp shock-separation degradation at M = MMO so Phi(M) remains strictly monotonic above Coffin Corner
+    const double s = std::clamp((mu - TRANSONIC_ONSET_RATIO) / (1.0 - TRANSONIC_ONSET_RATIO), 0.0, 1.0);
+    return 1.0 / (1.0 + TRANSONIC_BUFFET_COEFF * s * s);
+}
+
+double FlightEnvelope::calculateLowSpeedBuffetMach(
+    const AircraftProfile& profile,
+    double altitude_ft,
+    double delta_isa_c,
+    double load_factor_g)
+{
+    const double n = sanitizeLoadFactor(load_factor_g);
+    const AtmosphereState atmo = AtmosphereModel::calculate(altitude_ft, delta_isa_c);
+    if (atmo.pressure_ratio_delta <= 0.0) return 0.0;
+
+    const double vs1_eas = seaLevelStallEasKts(profile);
+    if (vs1_eas <= 0.0) return 0.0;
+
+    // Target Phi(M) = M^2 * k_CL(M) = (n / delta) * (V_S1_EAS / a0)^2
+    const double base_ratio = vs1_eas / AtmosphereModel::A0_KTS;
+    const double target_phi = (n / atmo.pressure_ratio_delta) * base_ratio * base_ratio;
+    const double m_incomp = std::sqrt(target_phi);
+
+    if (!profile.has_mach_limit || profile.mmo <= 0.0 || m_incomp <= TRANSONIC_ONSET_RATIO * profile.mmo) {
+        return m_incomp;
+    }
+
+    // Above MMO, k_CL is floored at k_CL(MMO) so closed-form applies directly
+    const double k_floor = transonicClMaxRatio(profile.mmo, profile.mmo, true);
+    const double phi_at_mmo = profile.mmo * profile.mmo * k_floor;
+    if (target_phi >= phi_at_mmo) {
+        return std::sqrt(target_phi / k_floor);
+    }
+
+    // Solve M^2 * transonicClMaxRatio(M, mmo, true) == target_phi via bisection on [m_incomp, mmo]
+    double lo = m_incomp;
+    double hi = profile.mmo;
+    for (int iter = 0; iter < 48; ++iter) {
+        const double mid = 0.5 * (lo + hi);
+        const double phi = mid * mid * transonicClMaxRatio(mid, profile.mmo, true);
+        if (phi < target_phi) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    return 0.5 * (lo + hi);
 }
 
 double FlightEnvelope::calculateCrossoverAltitude(double cas_kts, double mmo, double /*delta_isa_c*/)
@@ -162,34 +269,46 @@ double FlightEnvelope::calculateCrossoverAltitude(double cas_kts, double mmo, do
     return std::max(0.0, AtmosphereModel::pressureAltitudeFromPa(target_p_pa));
 }
 
-double FlightEnvelope::calculateCoffinCornerAltitude(const AircraftProfile& profile, double delta_isa_c)
+double FlightEnvelope::calculateCoffinCornerAltitude(const AircraftProfile& profile, double delta_isa_c, double load_factor_g)
 {
-    // Coffin corner is where aerodynamic stall speed (VS1 TAS) meets high-speed limit (MMO TAS)
+    if (!profile.has_mach_limit || !std::isfinite(profile.mmo) || profile.mmo <= 0.0) {
+        return 0.0;
+    }
+
+    const double n = sanitizeLoadFactor(load_factor_g);
     double low = 0.0;
-    double high = 100000.0;
+    double high = AtmosphereModel::H_MAX_VALID_FT;
 
     for (int iter = 0; iter < 60; ++iter) {
-        const double mid = (low + high) * 0.5;
+        const double mid = 0.5 * (low + high);
         const AtmosphereState atmo = AtmosphereModel::calculate(mid, delta_isa_c);
-        const double stall_tas = (atmo.density_ratio_sigma > 0.0) ? (profile.vs1_kts / std::sqrt(atmo.density_ratio_sigma)) : 100000.0;
-        const double mmo_tas = profile.mmo * atmo.speed_of_sound_kts;
+        const double stall_mach = calculateLowSpeedBuffetMach(profile, mid, delta_isa_c, n);
+        const double stall_tas = stall_mach * atmo.speed_of_sound_kts;
+        const double limit_tas = computeHighSpeedLimitTasKts(profile, atmo, mid, delta_isa_c);
 
-        if (stall_tas < mmo_tas) {
+        if (stall_tas < limit_tas) {
             low = mid;
         } else {
             high = mid;
         }
     }
-    return (low + high) * 0.5;
+    return 0.5 * (low + high);
 }
 
-std::vector<EnvelopePoint> FlightEnvelope::generateEnvelope(const AircraftProfile& profile, double max_alt_ft, double delta_isa_c, int steps)
+std::vector<EnvelopePoint> FlightEnvelope::generateEnvelope(
+    const AircraftProfile& profile,
+    double max_alt_ft,
+    double delta_isa_c,
+    int steps,
+    double load_factor_g)
 {
     std::vector<EnvelopePoint> points;
     if (steps <= 0) steps = 1;
-    if (max_alt_ft <= 0.0) max_alt_ft = 1000.0;
-    points.reserve(static_cast<size_t>(steps) + 1);
+    if (!std::isfinite(max_alt_ft) || max_alt_ft <= 0.0) max_alt_ft = 1000.0;
+    const double n = sanitizeLoadFactor(load_factor_g);
+    const double vs1_eas = seaLevelStallEasKts(profile);
 
+    points.reserve(static_cast<size_t>(steps) + 1);
     const double step_size = max_alt_ft / static_cast<double>(steps);
 
     for (int i = 0; i <= steps; ++i) {
@@ -199,16 +318,12 @@ std::vector<EnvelopePoint> FlightEnvelope::generateEnvelope(const AircraftProfil
         EnvelopePoint pt{};
         pt.altitude_ft = alt;
 
-        if (atmo.density_ratio_sigma > 0.0) {
-            pt.stall_tas_kts = profile.vs1_kts / std::sqrt(atmo.density_ratio_sigma);
-        }
-        pt.stall_mach = (atmo.speed_of_sound_kts > 0.0) ? (pt.stall_tas_kts / atmo.speed_of_sound_kts) : 0.0;
+        pt.stall_mach = calculateLowSpeedBuffetMach(profile, alt, delta_isa_c, n);
+        pt.stall_tas_kts = pt.stall_mach * atmo.speed_of_sound_kts;
+        pt.cl_max_ratio = transonicClMaxRatio(pt.stall_mach, profile.mmo, profile.has_mach_limit);
+        pt.textbook_stall_tas_kts = (atmo.density_ratio_sigma > 0.0) ? (vs1_eas / std::sqrt(atmo.density_ratio_sigma)) : 0.0;
 
-        const HighAltitudeAirspeedState vmo_state = CompressibilityModel::fromCAS(profile.vmo_kts, alt, delta_isa_c);
-        pt.vmo_tas_kts = vmo_state.tas_kts;
-        pt.mmo_tas_kts = profile.mmo * atmo.speed_of_sound_kts;
-
-        pt.speed_limit_tas_kts = std::min(pt.vmo_tas_kts, pt.mmo_tas_kts);
+        pt.speed_limit_tas_kts = computeHighSpeedLimitTasKts(profile, atmo, alt, delta_isa_c, &pt.vmo_tas_kts, &pt.mmo_tas_kts);
         pt.speed_limit_mach = (atmo.speed_of_sound_kts > 0.0) ? (pt.speed_limit_tas_kts / atmo.speed_of_sound_kts) : 0.0;
         pt.buffet_margin_kts = std::max(0.0, pt.speed_limit_tas_kts - pt.stall_tas_kts);
 
@@ -218,40 +333,57 @@ std::vector<EnvelopePoint> FlightEnvelope::generateEnvelope(const AircraftProfil
     return points;
 }
 
-AircraftOperatingState FlightEnvelope::evaluateState(const AircraftProfile& profile, double altitude_ft, const HighAltitudeAirspeedState& aero, double delta_isa_c)
+AircraftOperatingState FlightEnvelope::evaluateState(
+    const AircraftProfile& profile,
+    double altitude_ft,
+    const HighAltitudeAirspeedState& aero,
+    double delta_isa_c,
+    double load_factor_g)
 {
+    const double n = sanitizeLoadFactor(load_factor_g);
     const AtmosphereState atmo = AtmosphereModel::calculate(altitude_ft, delta_isa_c);
+    const double vs1_eas = seaLevelStallEasKts(profile);
 
     AircraftOperatingState state;
     state.current_alt_ft = altitude_ft;
     state.current_cas_kts = aero.cas_kts;
     state.current_mach = aero.mach;
     state.current_tas_kts = aero.tas_kts;
+    state.load_factor_g = n;
 
-    state.stall_tas_kts = (atmo.density_ratio_sigma > 0.0) ? (profile.vs1_kts / std::sqrt(atmo.density_ratio_sigma)) : 0.0;
+    const double stall_mach = calculateLowSpeedBuffetMach(profile, altitude_ft, delta_isa_c, n);
+    state.cl_max_ratio = transonicClMaxRatio(stall_mach, profile.mmo, profile.has_mach_limit);
+    state.stall_tas_kts = stall_mach * atmo.speed_of_sound_kts;
+    state.textbook_stall_tas_kts = (atmo.density_ratio_sigma > 0.0) ? (vs1_eas / std::sqrt(atmo.density_ratio_sigma)) : 0.0;
 
-    const HighAltitudeAirspeedState vmo_state = CompressibilityModel::fromCAS(profile.vmo_kts, altitude_ft, delta_isa_c);
-    const double mmo_tas = profile.mmo * atmo.speed_of_sound_kts;
-    state.limit_tas_kts = std::min(vmo_state.tas_kts, mmo_tas);
+    state.limit_tas_kts = computeHighSpeedLimitTasKts(profile, atmo, altitude_ft, delta_isa_c);
 
     state.low_speed_margin_kts = state.current_tas_kts - state.stall_tas_kts;
     state.high_speed_margin_kts = state.limit_tas_kts - state.current_tas_kts;
     state.total_speed_window_kts = state.limit_tas_kts - state.stall_tas_kts;
-    state.crossover_alt_ft = calculateCrossoverAltitude(profile.vmo_kts, profile.mmo, delta_isa_c);
-    state.coffin_corner_alt_ft = calculateCoffinCornerAltitude(profile, delta_isa_c);
+
+    state.has_crossover = (profile.has_mach_limit && profile.mmo > 0.0);
+    state.has_coffin_corner = (profile.has_mach_limit && profile.mmo > 0.0);
+    state.crossover_alt_ft = state.has_crossover ? calculateCrossoverAltitude(profile.vmo_kts, profile.mmo, delta_isa_c) : 0.0;
+    state.coffin_corner_alt_ft = state.has_coffin_corner ? calculateCoffinCornerAltitude(profile, delta_isa_c, n) : 0.0;
 
     state.is_in_stall = (state.current_tas_kts <= state.stall_tas_kts);
     state.is_overspeed = (state.current_tas_kts >= state.limit_tas_kts);
-    state.is_above_coffin_corner = (state.total_speed_window_kts <= 0.0);
-    state.is_coffin_corner_warning = (state.total_speed_window_kts <= 30.0);
+    state.is_above_coffin_corner = (state.has_coffin_corner && state.total_speed_window_kts <= 0.0);
+    state.is_coffin_corner_warning = (state.has_coffin_corner && state.total_speed_window_kts <= 30.0);
 
     return state;
 }
 
-AircraftOperatingState FlightEnvelope::evaluateState(const AircraftProfile& profile, double altitude_ft, double cas_kts, double delta_isa_c)
+AircraftOperatingState FlightEnvelope::evaluateState(
+    const AircraftProfile& profile,
+    double altitude_ft,
+    double cas_kts,
+    double delta_isa_c,
+    double load_factor_g)
 {
     const HighAltitudeAirspeedState aero = CompressibilityModel::fromCAS(cas_kts, altitude_ft, delta_isa_c);
-    return evaluateState(profile, altitude_ft, aero, delta_isa_c);
+    return evaluateState(profile, altitude_ft, aero, delta_isa_c, load_factor_g);
 }
 
 } // namespace AeroCore

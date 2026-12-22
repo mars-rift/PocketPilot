@@ -16,6 +16,8 @@ ipch/
 # Build output & intermediate directories
 [Dd]ebug/
 [Rr]elease/
+build/
+out/
 x64/
 x86/
 ARM/

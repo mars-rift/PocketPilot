@@ -16,6 +16,9 @@
     <Filter Include="AeroCore">
       <UniqueIdentifier>{819B2D38-4A5E-4F1D-A7C2-88B3F0B5F011}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Tabs">
+      <UniqueIdentifier>{C4F3E512-90B7-4A21-8B9A-6D1F7E4C88A1}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Widgets">
       <UniqueIdentifier>{9A2E4C1B-73B8-4D90-B2E3-1D74A8C3C022}</UniqueIdentifier>
     </Filter>
@@ -62,6 +65,63 @@
     </ClCompile>
     <ClCompile Include="AeroCore\NavigationCore.cpp">
       <Filter>AeroCore</Filter>
+    </ClCompile>
+    <ClInclude Include="Tabs\UiHelpers.h">
+      <Filter>Tabs</Filter>
+    </ClInclude>
+    <QtMoc Include="Tabs\HighAltitudeTab.h">
+      <Filter>Tabs</Filter>
+    </QtMoc>
+    <QtMoc Include="Tabs\WindNavTab.h">
+      <Filter>Tabs</Filter>
+    </QtMoc>
+    <QtMoc Include="Tabs\AltimetryTab.h">
+      <Filter>Tabs</Filter>
+    </QtMoc>
+    <QtMoc Include="Tabs\AirspeedLabTab.h">
+      <Filter>Tabs</Filter>
+    </QtMoc>
+    <QtMoc Include="Tabs\FlightPlanTab.h">
+      <Filter>Tabs</Filter>
+    </QtMoc>
+    <QtMoc Include="Tabs\ClimbDescentTab.h">
+      <Filter>Tabs</Filter>
+    </QtMoc>
+    <QtMoc Include="Tabs\E6BWheelTab.h">
+      <Filter>Tabs</Filter>
+    </QtMoc>
+    <QtMoc Include="Tabs\RunwayHoldTab.h">
+      <Filter>Tabs</Filter>
+    </QtMoc>
+    <QtMoc Include="Tabs\ConverterLogTab.h">
+      <Filter>Tabs</Filter>
+    </QtMoc>
+    <ClCompile Include="Tabs\HighAltitudeTab.cpp">
+      <Filter>Tabs</Filter>
+    </ClCompile>
+    <ClCompile Include="Tabs\WindNavTab.cpp">
+      <Filter>Tabs</Filter>
+    </ClCompile>
+    <ClCompile Include="Tabs\AltimetryTab.cpp">
+      <Filter>Tabs</Filter>
+    </ClCompile>
+    <ClCompile Include="Tabs\AirspeedLabTab.cpp">
+      <Filter>Tabs</Filter>
+    </ClCompile>
+    <ClCompile Include="Tabs\FlightPlanTab.cpp">
+      <Filter>Tabs</Filter>
+    </ClCompile>
+    <ClCompile Include="Tabs\ClimbDescentTab.cpp">
+      <Filter>Tabs</Filter>
+    </ClCompile>
+    <ClCompile Include="Tabs\E6BWheelTab.cpp">
+      <Filter>Tabs</Filter>
+    </ClCompile>
+    <ClCompile Include="Tabs\RunwayHoldTab.cpp">
+      <Filter>Tabs</Filter>
+    </ClCompile>
+    <ClCompile Include="Tabs\ConverterLogTab.cpp">
+      <Filter>Tabs</Filter>
     </ClCompile>
     <QtMoc Include="Widgets\AtmosphereChartWidget.h">
       <Filter>Widgets</Filter>

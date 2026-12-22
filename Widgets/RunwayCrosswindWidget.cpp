@@ -22,12 +22,26 @@ RunwayCrosswindWidget::RunwayCrosswindWidget(QWidget *parent)
 
 void RunwayCrosswindWidget::setRunwayAndWind(int runway_number, double wind_dir_deg, double wind_speed_kts, double wind_gust_kts, double max_crosswind_limit)
 {
+    const int normalized = ((runway_number - 1) % 36 + 36) % 36 + 1;
+    setRunwayExactAndWind(normalized, normalized * 10.0, wind_dir_deg, wind_speed_kts, wind_gust_kts, max_crosswind_limit);
+}
+
+void RunwayCrosswindWidget::setRunwayExactAndWind(
+    int runway_number,
+    double runway_heading_deg,
+    double wind_dir_deg,
+    double wind_speed_kts,
+    double wind_gust_kts,
+    double max_crosswind_limit)
+{
     m_runway_number = runway_number;
+    m_runway_heading_deg = runway_heading_deg;
     m_wind_dir_deg = wind_dir_deg;
     m_wind_speed_kts = wind_speed_kts;
     m_wind_gust_kts = wind_gust_kts;
     m_max_crosswind_limit = max_crosswind_limit;
-    m_result = AeroCore::NavigationCore::calculateRunwayWind(m_runway_number, m_wind_dir_deg, m_wind_speed_kts, m_wind_gust_kts);
+    m_result = AeroCore::NavigationCore::calculateRunwayWindExact(
+        m_runway_number, m_runway_heading_deg, m_wind_dir_deg, m_wind_speed_kts, m_wind_gust_kts);
     update();
 }
 
@@ -164,7 +178,7 @@ void RunwayCrosswindWidget::paintEvent(QPaintEvent * /*event*/)
     }
 
     // Evaluate BOTH steady AND peak gust crosswind against limit
-    const bool hasGust = (m_result.wind_gust_kts > m_result.wind_speed_kts);
+    const bool hasGust = m_result.has_gust;
     const double peakXw = hasGust ? std::max(m_result.crosswind_kts, m_result.crosswind_gust_kts) : m_result.crosswind_kts;
     const bool isOverLimit = (peakXw > m_max_crosswind_limit);
     const bool isGustOnlyOver = (isOverLimit && m_result.crosswind_kts <= m_max_crosswind_limit);
@@ -180,9 +194,9 @@ void RunwayCrosswindWidget::paintEvent(QPaintEvent * /*event*/)
     if (hasGust) hwPart += QString(" (G%1)").arg(std::abs(m_result.headwind_gust_kts), 0, 'f', 1);
     hwPart += " kt";
 
-    const QString rwySummary = QString("RWY %1 (%2°) | %3 | %4")
+    const QString rwySummary = QString("RWY %1 (%2) | %3 | %4")
         .arg(m_result.runway_number, 2, 10, QChar('0'))
-        .arg(static_cast<int>(m_result.runway_heading_deg), 3, 10, QChar('0'))
+        .arg(QString::fromStdString(AeroCore::NavigationCore::formatHeading(m_result.runway_heading_deg)))
         .arg(xwPart)
         .arg(hwPart);
 
@@ -232,7 +246,7 @@ void RunwayCrosswindWidget::mousePressEvent(QMouseEvent *event)
         const double dy = event->position().y() - center.y();
         const double deg = AeroCore::NavigationCore::normalizeHeading(
             std::round(AeroCore::NavigationCore::normalizeHeading((std::atan2(dy, dx) * RAD2DEG) + 90.0)));
-        setRunwayAndWind(m_runway_number, deg, m_wind_speed_kts, m_wind_gust_kts, m_max_crosswind_limit);
+        setRunwayExactAndWind(m_runway_number, m_runway_heading_deg, deg, m_wind_speed_kts, m_wind_gust_kts, m_max_crosswind_limit);
         emit windDirChanged(m_wind_dir_deg);
     }
 }
@@ -245,7 +259,7 @@ void RunwayCrosswindWidget::mouseMoveEvent(QMouseEvent *event)
         const double dy = event->position().y() - center.y();
         const double deg = AeroCore::NavigationCore::normalizeHeading(
             std::round(AeroCore::NavigationCore::normalizeHeading((std::atan2(dy, dx) * RAD2DEG) + 90.0)));
-        setRunwayAndWind(m_runway_number, deg, m_wind_speed_kts, m_wind_gust_kts, m_max_crosswind_limit);
+        setRunwayExactAndWind(m_runway_number, m_runway_heading_deg, deg, m_wind_speed_kts, m_wind_gust_kts, m_max_crosswind_limit);
         emit windDirChanged(m_wind_dir_deg);
     }
 }

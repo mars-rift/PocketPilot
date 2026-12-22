@@ -8,17 +8,17 @@ namespace AeroCore {
 struct CompassDeviationEntry {
     double for_magnetic_deg = 0.0;  // Magnetic Heading reference (e.g. 0, 30, 60...)
     double steer_compass_deg = 0.0; // Compass Heading to steer (e.g. 1, 28, 59...)
-    double deviation_deg = 0.0;     // Steer - For (e.g. +1, -2, -1...)
+    double deviation_deg = 0.0;     // Steer - For (e.g. +1 = 1°W, -2 = 2°E)
 };
 
 struct TVMDCResult {
     double true_heading_deg = 0.0;
-    double variation_deg = 0.0;     // Positive = East (+E), Negative = West (-W)
+    double variation_deg = 0.0;     // Positive = East (+E, subtracted T->M), Negative = West (-W, added T->M)
     double magnetic_heading_deg = 0.0;
-    double deviation_deg = 0.0;     // Interpolated compass deviation
+    double deviation_deg = 0.0;     // Steer delta (CH - MH): positive = West (+W), negative = East (-E)
     double compass_heading_deg = 0.0;
     std::string variation_str;      // e.g. "12.5° E" or "7.0° W"
-    std::string deviation_str;      // e.g. "+1.2°" or "-0.8°"
+    std::string deviation_str;      // e.g. "+1.0° (1.0° W)" or "-2.0° (2.0° E)"
     std::string steer_compass_str;  // e.g. "082°"
 };
 
@@ -36,6 +36,8 @@ struct WindTriangleResult {
     double wind_speed_kts = 0.0;
     double crosswind_kts = 0.0;      // Positive = right crosswind, negative = left crosswind
     double headwind_kts = 0.0;       // Positive = headwind, negative = tailwind
+    std::string variation_str;       // Explicit E/W variation label
+    std::string deviation_str;       // Explicit steer delta + E/W deviation label
     bool valid = false;
     std::string error_message;
 };
@@ -92,7 +94,7 @@ struct ClimbDescentResult {
 
 struct RunwayWindResult {
     int runway_number = 0;          // e.g., 27 for Runway 27
-    double runway_heading_deg = 0.0;// e.g., 270°
+    double runway_heading_deg = 0.0;// Exact magnetic heading (defaults to runway_number * 10°)
     double wind_dir_deg = 0.0;
     double wind_speed_kts = 0.0;
     double wind_gust_kts = 0.0;
@@ -100,6 +102,7 @@ struct RunwayWindResult {
     double crosswind_gust_kts = 0.0;
     double headwind_kts = 0.0;
     double headwind_gust_kts = 0.0;
+    bool has_gust = false;
     bool is_left_crosswind = false;
     bool is_tailwind = false;
 };
@@ -126,10 +129,15 @@ struct OffCourseCorrectionResult {
     double distance_off_course_nm = 0.0;
     double distance_remaining_nm = 0.0;
     bool is_right_of_course = false;
-    double track_error_angle_deg = 0.0;        // Angle to parallel planned track: (dist_off / dist_flown) * 60
-    double closing_angle_deg = 0.0;            // Angle to intercept fix: (dist_off / dist_remaining) * 60
-    double total_heading_correction_deg = 0.0; // Total correction: Track Error + Closing Angle
+    double track_error_angle_deg = 0.0;        // 1-in-60 Track Error Angle: (dist_off / dist_flown) * 60
+    double closing_angle_deg = 0.0;            // 1-in-60 Closing Angle: (dist_off / dist_remaining) * 60
+    double total_heading_correction_deg = 0.0; // 1-in-60 Total correction: Track Error + Closing Angle
+    double exact_track_error_deg = 0.0;        // Exact trig asin(dist_off / dist_flown)
+    double exact_closing_angle_deg = 0.0;      // Exact trig atan2(dist_off, dist_remaining)
+    double exact_total_correction_deg = 0.0;   // Exact trig TE + CA
     double corrected_heading_deg = 0.0;        // Corrected heading to fly directly to waypoint
+    bool small_angle_warning = false;          // True if off/flown > 0.25 or off/rem > 0.25
+    std::string warning_message;
     bool valid = false;
 };
 
@@ -141,7 +149,7 @@ public:
     // Solve inverse wind triangle (find wind given course, heading, TAS, and GS)
     static InverseWindResult solveInverseWind(double true_course_deg, double true_heading_deg, double tas_kts, double ground_speed_kts);
 
-    // 1-in-60 rule off-course correction
+    // 1-in-60 rule off-course correction (with geometric feasibility check & exact trig comparison)
     static OffCourseCorrectionResult calculate1in60Rule(double distance_flown_nm, double distance_off_course_nm, double distance_remaining_nm, double current_heading_deg, bool is_right_of_course);
 
     // Magnetic Variation (East is Least / subtract East, West is Best / add West)
@@ -155,6 +163,10 @@ public:
     static double interpolateCompassDeviation(double magnetic_heading_deg, const std::vector<CompassDeviationEntry>& card = {});
     static TVMDCResult calculateTVMDC(double true_heading_deg, double variation_deg = 0.0, const std::vector<CompassDeviationEntry>& card = {});
 
+    // Formatters for explicit E/W aviation notation
+    static std::string formatVariation(double variation_deg);
+    static std::string formatDeviation(double deviation_deg);
+
     // Time, speed, distance calculations
     static TimeSpeedDistResult calculateETE(double distance_nm, double ground_speed_kts);
     static TimeSpeedDistResult calculateDistance(double ground_speed_kts, double time_minutes);
@@ -166,8 +178,9 @@ public:
     // Climb and descent calculations
     static ClimbDescentResult calculateClimbDescent(double initial_alt_ft, double target_alt_ft, double vertical_speed_fpm, double ground_speed_kts);
 
-    // Runway crosswind and headwind components
+    // Runway crosswind and headwind components (nominal runway_number * 10° or exact magnetic heading)
     static RunwayWindResult calculateRunwayWind(int runway_number, double wind_dir_deg, double wind_speed_kts, double wind_gust_kts = 0.0);
+    static RunwayWindResult calculateRunwayWindExact(int runway_number, double runway_heading_deg, double wind_dir_deg, double wind_speed_kts, double wind_gust_kts = 0.0);
 
     // Holding pattern entry calculation (ICAO Doc 8168 / FAA AIM 5-3-8)
     static HoldingPatternResult calculateHoldingEntry(double inbound_course_deg, double aircraft_heading_deg, bool is_standard_right = true);

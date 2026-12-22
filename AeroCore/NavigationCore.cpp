@@ -7,6 +7,18 @@
 
 namespace AeroCore {
 
+namespace {
+
+double shortestAngleDeltaDeg(double from_deg, double to_deg)
+{
+    double diff = NavigationCore::normalizeHeading(to_deg) - NavigationCore::normalizeHeading(from_deg);
+    while (diff <= -180.0) diff += 360.0;
+    while (diff > 180.0) diff -= 360.0;
+    return diff;
+}
+
+} // namespace
+
 double NavigationCore::normalizeHeading(double deg)
 {
     if (!std::isfinite(deg)) return 0.0;
@@ -28,6 +40,32 @@ std::string NavigationCore::formatHeading(double deg)
     int hdg = toAviationHeading(deg);
     std::ostringstream oss;
     oss << std::setw(3) << std::setfill('0') << hdg << "°";
+    return oss.str();
+}
+
+std::string NavigationCore::formatVariation(double variation_deg)
+{
+    if (!std::isfinite(variation_deg) || std::abs(variation_deg) < 0.05) {
+        return "0.0°";
+    }
+    std::ostringstream oss;
+    oss << std::fixed << std::setprecision(1) << std::abs(variation_deg) << "° " << (variation_deg > 0.0 ? "E" : "W");
+    return oss.str();
+}
+
+std::string NavigationCore::formatDeviation(double deviation_deg)
+{
+    if (!std::isfinite(deviation_deg) || std::abs(deviation_deg) < 0.05) {
+        return "0.0°";
+    }
+    // deviation_deg = Steer (CH) - For (MH):
+    // Positive steer delta means adding to MH -> West deviation ("West is Best")
+    // Negative steer delta means subtracting from MH -> East deviation ("East is Least")
+    std::ostringstream oss;
+    oss << (deviation_deg > 0.0 ? "+" : "-")
+        << std::fixed << std::setprecision(1) << std::abs(deviation_deg) << "° ("
+        << std::fixed << std::setprecision(1) << std::abs(deviation_deg) << "° "
+        << (deviation_deg > 0.0 ? "W" : "E") << ")";
     return oss.str();
 }
 
@@ -80,6 +118,11 @@ double NavigationCore::interpolateCompassDeviation(double magnetic_heading_deg, 
         sorted_custom = card;
         for (auto& e : sorted_custom) {
             e.for_magnetic_deg = normalizeHeading(e.for_magnetic_deg);
+            const double implied_delta = shortestAngleDeltaDeg(e.for_magnetic_deg, e.steer_compass_deg);
+            // If caller supplied (for, steer) and left deviation_deg unset at 0.0, infer steer - for automatically
+            if (std::abs(e.deviation_deg) < 1e-9 && std::abs(implied_delta) > 1e-6) {
+                e.deviation_deg = implied_delta;
+            }
         }
         std::sort(sorted_custom.begin(), sorted_custom.end(), [](const CompassDeviationEntry& a, const CompassDeviationEntry& b) {
             return a.for_magnetic_deg < b.for_magnetic_deg;
@@ -130,25 +173,8 @@ TVMDCResult NavigationCore::calculateTVMDC(double true_heading_deg, double varia
     res.magnetic_heading_deg = trueToMagnetic(res.true_heading_deg, variation_deg);
     res.deviation_deg = interpolateCompassDeviation(res.magnetic_heading_deg, card);
     res.compass_heading_deg = normalizeHeading(res.magnetic_heading_deg + res.deviation_deg);
-
-    std::ostringstream v_oss;
-    if (std::abs(variation_deg) < 0.001) {
-        v_oss << "0.0°";
-    } else if (variation_deg > 0.0) {
-        v_oss << std::fixed << std::setprecision(1) << variation_deg << "° E";
-    } else {
-        v_oss << std::fixed << std::setprecision(1) << std::abs(variation_deg) << "° W";
-    }
-    res.variation_str = v_oss.str();
-
-    std::ostringstream d_oss;
-    if (res.deviation_deg >= 0.0) {
-        d_oss << "+" << std::fixed << std::setprecision(1) << res.deviation_deg << "°";
-    } else {
-        d_oss << std::fixed << std::setprecision(1) << res.deviation_deg << "°";
-    }
-    res.deviation_str = d_oss.str();
-
+    res.variation_str = formatVariation(variation_deg);
+    res.deviation_str = formatDeviation(res.deviation_deg);
     res.steer_compass_str = formatHeading(res.compass_heading_deg);
     return res;
 }
@@ -167,6 +193,7 @@ WindTriangleResult NavigationCore::solveWindTriangle(
     result.wind_dir_deg = normalizeHeading(wind_dir_deg);
     result.wind_speed_kts = wind_speed_kts;
     result.magnetic_variation_deg = std::isfinite(variation_deg) ? variation_deg : 0.0;
+    result.variation_str = formatVariation(result.magnetic_variation_deg);
 
     if (!std::isfinite(true_course_deg) || !std::isfinite(tas_kts) ||
         !std::isfinite(wind_dir_deg) || !std::isfinite(wind_speed_kts)) {
@@ -218,6 +245,8 @@ WindTriangleResult NavigationCore::solveWindTriangle(
     result.magnetic_heading_deg = tvmdc.magnetic_heading_deg;
     result.compass_deviation_deg = tvmdc.deviation_deg;
     result.compass_heading_deg = tvmdc.compass_heading_deg;
+    result.variation_str = tvmdc.variation_str;
+    result.deviation_str = tvmdc.deviation_str;
 
     // Ground Speed = TAS * cos(WCA) - HW
     const double gs = tas_kts * std::cos(wca_rad) - hw;
@@ -423,10 +452,22 @@ ClimbDescentResult NavigationCore::calculateClimbDescent(double initial_alt_ft, 
 
 RunwayWindResult NavigationCore::calculateRunwayWind(int runway_number, double wind_dir_deg, double wind_speed_kts, double wind_gust_kts)
 {
+    const int normalized_rwy = ((runway_number - 1) % 36 + 36) % 36 + 1;
+    return calculateRunwayWindExact(normalized_rwy, normalized_rwy * 10.0, wind_dir_deg, wind_speed_kts, wind_gust_kts);
+}
+
+RunwayWindResult NavigationCore::calculateRunwayWindExact(
+    int runway_number,
+    double runway_heading_deg,
+    double wind_dir_deg,
+    double wind_speed_kts,
+    double wind_gust_kts)
+{
     RunwayWindResult res;
-    int normalized_rwy = ((runway_number - 1) % 36 + 36) % 36 + 1;
+    const int normalized_rwy = ((runway_number - 1) % 36 + 36) % 36 + 1;
     res.runway_number = normalized_rwy;
-    res.runway_heading_deg = normalized_rwy * 10.0;
+    res.runway_heading_deg = std::isfinite(runway_heading_deg) ? normalizeHeading(runway_heading_deg) : (normalized_rwy * 10.0);
+    if (res.runway_heading_deg == 0.0) res.runway_heading_deg = 360.0;
     res.wind_dir_deg = normalizeHeading(wind_dir_deg);
     res.wind_speed_kts = std::isfinite(wind_speed_kts) ? std::max(0.0, wind_speed_kts) : 0.0;
     res.wind_gust_kts = std::isfinite(wind_gust_kts) ? std::max(0.0, wind_gust_kts) : 0.0;
@@ -444,8 +485,9 @@ RunwayWindResult NavigationCore::calculateRunwayWind(int runway_number, double w
     res.is_left_crosswind = (xw < 0.0);
     res.headwind_kts = hw;
     res.is_tailwind = (hw < 0.0);
+    res.has_gust = (res.wind_gust_kts > res.wind_speed_kts);
 
-    if (res.wind_gust_kts > res.wind_speed_kts) {
+    if (res.has_gust) {
         res.crosswind_gust_kts = std::abs(res.wind_gust_kts * std::sin(rel_angle_rad));
         res.headwind_gust_kts = res.wind_gust_kts * std::cos(rel_angle_rad);
     } else {
@@ -543,6 +585,16 @@ OffCourseCorrectionResult NavigationCore::calculate1in60Rule(
         !std::isfinite(distance_remaining_nm) || !std::isfinite(current_heading_deg) ||
         distance_flown_nm <= 0.0 || distance_remaining_nm <= 0.0 || distance_off_course_nm < 0.0) {
         res.valid = false;
+        res.warning_message = "Invalid distance inputs";
+        res.corrected_heading_deg = normalizeHeading(current_heading_deg);
+        return res;
+    }
+
+    // Geometric feasibility guard: perpendicular distance off track cannot exceed distance flown from departure
+    if (distance_off_course_nm > distance_flown_nm) {
+        res.valid = false;
+        res.small_angle_warning = true;
+        res.warning_message = "Off-course distance exceeds distance flown (geometrically impossible)";
         res.corrected_heading_deg = normalizeHeading(current_heading_deg);
         return res;
     }
@@ -555,6 +607,21 @@ OffCourseCorrectionResult NavigationCore::calculate1in60Rule(
 
     // Total heading correction = TE + CA
     res.total_heading_correction_deg = res.track_error_angle_deg + res.closing_angle_deg;
+
+    // Exact trigonometric comparison (useful when small-angle approximation degrades)
+    res.exact_track_error_deg = std::asin(std::clamp(distance_off_course_nm / distance_flown_nm, 0.0, 1.0)) * RAD2DEG;
+    res.exact_closing_angle_deg = std::atan2(distance_off_course_nm, distance_remaining_nm) * RAD2DEG;
+    res.exact_total_correction_deg = res.exact_track_error_deg + res.exact_closing_angle_deg;
+
+    const double ratio_flown = distance_off_course_nm / distance_flown_nm;
+    const double ratio_rem = distance_off_course_nm / distance_remaining_nm;
+    if (ratio_flown > 0.25 || ratio_rem > 0.25) {
+        res.small_angle_warning = true;
+        std::ostringstream woss;
+        woss << "Off-course ratio > 25% (exact trig correction: "
+             << std::fixed << std::setprecision(1) << res.exact_total_correction_deg << "°)";
+        res.warning_message = woss.str();
+    }
 
     // If aircraft is right of course, turn left (-); if left of course, turn right (+)
     if (is_right_of_course) {
