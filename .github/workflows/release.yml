@@ -42,13 +42,12 @@ jobs:
           "tag=$tag" >> $env:GITHUB_OUTPUT
           Write-Host "Release version: $ver (tag: $tag)"
 
-      - name: Install Qt 6.11.1 (win64_msvc2022_64 + qtsvg)
+      - name: Install Qt 6.8.3 LTS (win64_msvc2022_64, includes QtSvg)
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.11.1'
+          version: '6.8.3'
           target: 'desktop'
           arch: 'win64_msvc2022_64'
-          modules: 'qtsvg'
           cache: true
 
       - name: Configure CMake (AeroCore, Tests, Qt 6 GUI)
@@ -116,6 +115,7 @@ jobs:
           Set-Content -Path (Join-Path $portableDir "qt.conf") -Value "[Paths]`r`nPlugins = .`r`n" -Encoding ASCII
 
           # Write portable README
+          $qtVer = Split-Path (Split-Path $qtPrefix -Parent) -Leaf
           $readme = @"
           PocketPilot v$ver (Windows x64 Portable Release)
           ===================================================
@@ -129,7 +129,7 @@ jobs:
           -------------
           - Windows 10 or Windows 11 (64-bit / x64)
           - No separate Qt or Visual C++ Redistributable installation required.
-            All Qt 6.11.1 runtime libraries, plugins, and MSVC C++ runtime DLLs
+            All Qt $qtVer runtime libraries, plugins, and MSVC C++ runtime DLLs
             are bundled alongside PocketPilot.exe.
 
           Notes:
