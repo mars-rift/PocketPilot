@@ -1,0 +1,32 @@
+# Normalize text files deterministically across Windows and Linux CI
+* text=auto
+
+# C++ sources, headers, CMake, CI workflows, docs, and SVG vector assets -> LF
+*.h text eol=lf
+*.hpp text eol=lf
+*.c text eol=lf
+*.cpp text eol=lf
+*.txt text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.qrc text eol=lf
+*.svg text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
+LICENSE text eol=lf
+
+# Windows Visual Studio, Resource Compiler, and Inno Setup files -> CRLF
+*.vcxproj text eol=crlf
+*.vcxproj.filters text eol=crlf
+*.slnx text eol=crlf
+*.rc text eol=crlf
+*.iss text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary assets
+*.png binary
+*.ico binary

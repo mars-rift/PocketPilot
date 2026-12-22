@@ -17,7 +17,12 @@ public:
     void setAircraftProfile(const AeroCore::AircraftProfile& profile, bool resetProfileBounds = true);
     void setWindGsProvider(std::function<double()> provider);
     void resetDefaults(const AeroCore::AircraftProfile& profile);
+    void restoreState(double initialAltFt, double targetAltFt, double verticalSpeedFpm, double gsKts);
 
+    double initialAltFt() const;
+    double targetAltFt() const;
+    double verticalSpeedFpm() const;
+    double groundSpeedKts() const;
     AeroCore::ClimbDescentResult currentResult() const;
 
 public slots:

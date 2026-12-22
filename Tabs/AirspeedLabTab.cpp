@@ -19,6 +19,11 @@ AirspeedLabTab::AirspeedLabTab(QWidget* parent)
     recalculate();
 }
 
+void AirspeedLabTab::setHighAltStateProvider(std::function<HighAltSyncState()> provider)
+{
+    m_highAltProvider = std::move(provider);
+}
+
 void AirspeedLabTab::setupUI()
 {
     QVBoxLayout* vLayout = new QVBoxLayout(this);
@@ -69,7 +74,22 @@ void AirspeedLabTab::setupUI()
             m_oatSpin->setValue(AeroCore::AtmosphereModel::isaTemperatureC(m_altSpin->value()));
         }
     });
-    gIn->addWidget(setIsaBtn, 2, 0, 1, 4);
+    gIn->addWidget(setIsaBtn, 2, 0, 1, 2);
+
+    QPushButton* syncHighAltBtn = new QPushButton("⇄ Sync High-Alt State", inGroup);
+    syncHighAltBtn->setToolTip("Sync CAS, Altitude, and SAT/OAT from High-Altitude & Aero tab");
+    connect(syncHighAltBtn, &QPushButton::clicked, this, [this]() {
+        if (!m_highAltProvider) return;
+        const auto st = m_highAltProvider();
+        {
+            QSignalBlocker b1(m_casSpin), b2(m_altSpin), b3(m_oatSpin);
+            m_casSpin->setValue(std::clamp(st.cas_kts, m_casSpin->minimum(), m_casSpin->maximum()));
+            m_altSpin->setValue(std::clamp(st.alt_ft, m_altSpin->minimum(), m_altSpin->maximum()));
+            m_oatSpin->setValue(std::clamp(st.oat_c, m_oatSpin->minimum(), m_oatSpin->maximum()));
+        }
+        recalculate();
+    });
+    gIn->addWidget(syncHighAltBtn, 2, 2, 1, 2);
 
     connect(m_casSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &AirspeedLabTab::recalculate);
     connect(m_altSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &AirspeedLabTab::recalculate);
@@ -128,16 +148,24 @@ void AirspeedLabTab::setProbeRecovery(double recovery, bool notify)
 
 void AirspeedLabTab::resetDefaults()
 {
+    restoreState(280.0, 35000.0, -54.3, 0.98);
+}
+
+void AirspeedLabTab::restoreState(double casKts, double altFt, double oatC, double recovery)
+{
     {
         QSignalBlocker b1(m_casSpin), b2(m_altSpin), b3(m_oatSpin), b4(m_recoverySpin);
-        m_casSpin->setValue(280.0);
-        m_altSpin->setValue(35000.0);
-        m_oatSpin->setValue(-54.3);
-        m_recoverySpin->setValue(0.98);
+        m_casSpin->setValue(std::clamp(casKts, 1.0, 1200.0));
+        m_altSpin->setValue(std::clamp(altFt, 0.0, 60000.0));
+        m_oatSpin->setValue(std::clamp(oatC, -90.0, 60.0));
+        m_recoverySpin->setValue(std::clamp(recovery, 0.70, 1.00));
     }
     recalculate();
 }
 
+double AirspeedLabTab::casKts() const { return m_casSpin ? m_casSpin->value() : 280.0; }
+double AirspeedLabTab::altitudeFt() const { return m_altSpin ? m_altSpin->value() : 35000.0; }
+double AirspeedLabTab::oatC() const { return m_oatSpin ? m_oatSpin->value() : -54.3; }
 double AirspeedLabTab::probeRecovery() const
 {
     return m_recoverySpin ? m_recoverySpin->value() : 0.98;

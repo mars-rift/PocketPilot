@@ -1,0 +1,87 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 21,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "headless",
+      "displayName": "Headless AeroCore + Tests",
+      "description": "Configure pure C++17 AeroCore library and CTest verification suites without Qt",
+      "binaryDir": "${sourceDir}/build/headless",
+      "cacheVariables": {
+        "POCKETPILOT_BUILD_GUI": "OFF",
+        "POCKETPILOT_BUILD_TESTS": "ON",
+        "POCKETPILOT_WARNINGS_AS_ERRORS": "ON"
+      }
+    },
+    {
+      "name": "gui",
+      "displayName": "Full Qt 6 GUI + Tests",
+      "description": "Configure full PocketPilot Qt 6 desktop application and AeroCore verification suites (pass -DCMAKE_PREFIX_PATH or set QT_ROOT_DIR)",
+      "binaryDir": "${sourceDir}/build/gui",
+      "cacheVariables": {
+        "POCKETPILOT_BUILD_GUI": "ON",
+        "POCKETPILOT_BUILD_TESTS": "ON",
+        "POCKETPILOT_WARNINGS_AS_ERRORS": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "headless-debug",
+      "displayName": "Headless (Debug)",
+      "configurePreset": "headless",
+      "configuration": "Debug"
+    },
+    {
+      "name": "headless-release",
+      "displayName": "Headless (Release)",
+      "configurePreset": "headless",
+      "configuration": "Release"
+    },
+    {
+      "name": "gui-debug",
+      "displayName": "GUI + Tests (Debug)",
+      "configurePreset": "gui",
+      "configuration": "Debug"
+    },
+    {
+      "name": "gui-release",
+      "displayName": "GUI + Tests (Release)",
+      "configurePreset": "gui",
+      "configuration": "Release"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "headless-debug",
+      "displayName": "CTest Headless (Debug)",
+      "configurePreset": "headless",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "headless-release",
+      "displayName": "CTest Headless (Release)",
+      "configurePreset": "headless",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "gui-release",
+      "displayName": "CTest Full Build (Release)",
+      "configurePreset": "gui",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}

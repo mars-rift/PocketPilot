@@ -4,15 +4,25 @@
 #include "../Widgets/AviationIcons.h"
 
 #include <QtWidgets/QApplication>
+#include <QtWidgets/QFileDialog>
 #include <QtWidgets/QGroupBox>
 #include <QtWidgets/QGridLayout>
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QPushButton>
+#include <QtWidgets/QScrollBar>
 #include <QtWidgets/QVBoxLayout>
 #include <QtGui/QClipboard>
+#include <QtCore/QDir>
+#include <QtCore/QFileInfo>
+#include <QtCore/QSaveFile>
+#include <QtCore/QSettings>
 #include <QtCore/QSignalBlocker>
+#include <QtCore/QStandardPaths>
+#include <QtCore/QStringConverter>
+#include <QtCore/QTextStream>
+#include <algorithm>
 
 namespace {
 // Canonical base maximums so all bidirectional sibling spinboxes share exact physical upper limits
@@ -20,6 +30,57 @@ constexpr double MAX_CONV_KTS = 10000.0;
 constexpr double MAX_CONV_NM = 100000.0;
 constexpr double MAX_CONV_INHG = 50.0;
 constexpr double MAX_CONV_GAL = 1000000.0;
+
+QString buildStandaloneHtmlDocument(const QString& bodyHtml, const QDateTime& updatedUtc)
+{
+    const QString ts = updatedUtc.isValid()
+        ? updatedUtc.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss 'UTC'"))
+        : QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss 'UTC'"));
+
+    return QStringLiteral(
+        "<!DOCTYPE html>\n"
+        "<html lang=\"en\">\n"
+        "<head>\n"
+        "  <meta charset=\"utf-8\">\n"
+        "  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
+        "  <title>PocketPilot Flight Briefing — %1</title>\n"
+        "  <style>\n"
+        "    body {\n"
+        "      background-color: #10141c;\n"
+        "      color: #dce4f0;\n"
+        "      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;\n"
+        "      line-height: 1.55;\n"
+        "      max-width: 900px;\n"
+        "      margin: 24px auto;\n"
+        "      padding: 24px 28px;\n"
+        "      border: 1px solid #283344;\n"
+        "      border-radius: 8px;\n"
+        "    }\n"
+        "    h2 { margin-top: 0; letter-spacing: 0.5px; }\n"
+        "    h3 { margin-top: 18px; margin-bottom: 6px; }\n"
+        "    ul { margin-top: 4px; padding-left: 22px; }\n"
+        "    li { margin-bottom: 4px; }\n"
+        "    hr { border: none; border-top: 1px solid #283344; margin: 14px 0; }\n"
+        "    @media print {\n"
+        "      body {\n"
+        "        background-color: #ffffff;\n"
+        "        color: #111827;\n"
+        "        border: none;\n"
+        "        margin: 0;\n"
+        "        padding: 12px;\n"
+        "        max-width: none;\n"
+        "      }\n"
+        "      h2, h3 { color: #0f3d63 !important; }\n"
+        "      hr { border-top-color: #cbd5e1; }\n"
+        "      p, li { color: #111827; }\n"
+        "    }\n"
+        "  </style>\n"
+        "</head>\n"
+        "<body>\n"
+        "%2\n"
+        "</body>\n"
+        "</html>\n").arg(ts.toHtmlEscaped(), bodyHtml);
+}
 } // namespace
 
 ConverterLogTab::ConverterLogTab(QWidget* parent)
@@ -124,33 +185,36 @@ void ConverterLogTab::setupUI()
     QVBoxLayout* vRight = new QVBoxLayout(rightPanel);
     vRight->setContentsMargins(0, 0, 0, 0);
 
-    QGroupBox* brGroup = new QGroupBox("Generated Flight Briefing & Log", rightPanel);
+    QGroupBox* brGroup = new QGroupBox("Live Flight Briefing & Log", rightPanel);
     QVBoxLayout* vBr = new QVBoxLayout(brGroup);
     m_briefingText = new QTextEdit(brGroup);
     m_briefingText->setReadOnly(true);
-    vBr->addWidget(m_briefingText);
+    vBr->addWidget(m_briefingText, 1);
+
+    m_statusLabel = new QLabel("Live briefing synced automatically", brGroup);
+    m_statusLabel->setStyleSheet("color: #7d90a8; font-size: 8.5pt; padding: 2px 2px;");
+    vBr->addWidget(m_statusLabel);
 
     QHBoxLayout* hBtn = new QHBoxLayout();
-    QPushButton* genBtn = new QPushButton("Refresh Flight Briefing");
-    genBtn->setIconSize(QSize(15, 15));
+    QPushButton* exportBtn = new QPushButton("Export Briefing...");
+    exportBtn->setToolTip("Save the live Flight Briefing as a standalone HTML or plain-text file");
+    exportBtn->setIconSize(QSize(15, 15));
     AviationIcons::installHoverIcon(
-        genBtn,
-        AviationIcons::themedSvgIcon(":/resources/icons/action_refresh.svg", "#00D2FF", "#FFAA00"),
-        AviationIcons::themedSvgIcon(":/resources/icons/action_refresh.svg", "#10141C", "#10141C"));
-    connect(genBtn, &QPushButton::clicked, this, &ConverterLogTab::refreshBriefingRequested);
+        exportBtn,
+        AviationIcons::themedSvgIcon(":/resources/icons/action_export.svg", "#00D2FF", "#FFAA00"),
+        AviationIcons::themedSvgIcon(":/resources/icons/action_export.svg", "#10141C", "#10141C"));
+    connect(exportBtn, &QPushButton::clicked, this, &ConverterLogTab::onExportBriefing);
 
     QPushButton* copyBtn = new QPushButton("Copy to Clipboard");
+    copyBtn->setToolTip("Copy the current Flight Briefing text to the clipboard");
     copyBtn->setIconSize(QSize(15, 15));
     AviationIcons::installHoverIcon(
         copyBtn,
         AviationIcons::themedSvgIcon(":/resources/icons/action_copy.svg", "#00D2FF", "#FFAA00"),
         AviationIcons::themedSvgIcon(":/resources/icons/action_copy.svg", "#10141C", "#10141C"));
-    connect(copyBtn, &QPushButton::clicked, this, [this]() {
-        emit refreshBriefingRequested();
-        QApplication::clipboard()->setText(m_briefingText->toPlainText());
-        QMessageBox::information(this, "Copied", "Flight Briefing copied to clipboard!");
-    });
-    hBtn->addWidget(genBtn);
+    connect(copyBtn, &QPushButton::clicked, this, &ConverterLogTab::onCopyBriefing);
+
+    hBtn->addWidget(exportBtn);
     hBtn->addWidget(copyBtn);
     vBr->addLayout(hBtn);
 
@@ -158,10 +222,113 @@ void ConverterLogTab::setupUI()
     hLayout->addWidget(rightPanel, 1);
 }
 
-void ConverterLogTab::setBriefingHtml(const QString& html)
+void ConverterLogTab::setBriefingHtml(const QString& html, const QDateTime& updatedUtc)
 {
+    m_briefingHtml = html;
+    m_lastUpdatedUtc = updatedUtc.isValid() ? updatedUtc : QDateTime::currentDateTimeUtc();
+
     if (m_briefingText) {
+        int prevScroll = 0;
+        if (QScrollBar* sb = m_briefingText->verticalScrollBar()) {
+            prevScroll = sb->value();
+        }
         m_briefingText->setHtml(html);
+        if (QScrollBar* sb = m_briefingText->verticalScrollBar()) {
+            sb->setValue(std::min(prevScroll, sb->maximum()));
+        }
+    }
+
+    if (m_statusLabel) {
+        m_statusLabel->setStyleSheet("color: #7d90a8; font-size: 8.5pt; padding: 2px 2px;");
+        m_statusLabel->setText(
+            QString("● Live synced · %1 UTC").arg(m_lastUpdatedUtc.toString("yyyy-MM-dd HH:mm:ss")));
+    }
+}
+
+void ConverterLogTab::onExportBriefing()
+{
+    emit briefingSyncRequested();
+
+    const QDateTime ts = m_lastUpdatedUtc.isValid() ? m_lastUpdatedUtc : QDateTime::currentDateTimeUtc();
+    QSettings settings;
+    QString defaultDir = settings.value("export/lastDir").toString();
+    if (defaultDir.isEmpty() || !QDir(defaultDir).exists()) {
+        defaultDir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    }
+
+    const QString defaultFile = QDir(defaultDir).filePath(
+        QString("PocketPilot_Briefing_%1Z.html").arg(ts.toString("yyyyMMdd_HHmmss")));
+
+    QString selectedFilter;
+    QString filePath = QFileDialog::getSaveFileName(
+        this,
+        "Export Flight Briefing",
+        defaultFile,
+        "HTML Flight Briefing (*.html *.htm);;Plain Text Briefing (*.txt)",
+        &selectedFilter);
+
+    if (filePath.isEmpty()) {
+        return;
+    }
+
+    bool exportAsText = false;
+    if (filePath.endsWith(".txt", Qt::CaseInsensitive)) {
+        exportAsText = true;
+    } else if (filePath.endsWith(".html", Qt::CaseInsensitive) ||
+               filePath.endsWith(".htm", Qt::CaseInsensitive)) {
+        exportAsText = false;
+    } else {
+        exportAsText = selectedFilter.contains("*.txt", Qt::CaseInsensitive);
+        filePath += exportAsText ? ".txt" : ".html";
+    }
+
+    QSaveFile outFile(filePath);
+    if (!outFile.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        QMessageBox::warning(
+            this,
+            "Export Failed",
+            QString("Could not open '%1' for writing:\n%2").arg(filePath, outFile.errorString()));
+        return;
+    }
+
+    QTextStream stream(&outFile);
+    stream.setEncoding(QStringConverter::Utf8);
+    if (exportAsText) {
+        stream << (m_briefingText ? m_briefingText->toPlainText() : QString());
+    } else {
+        stream << buildStandaloneHtmlDocument(m_briefingHtml, ts);
+    }
+
+    if (!outFile.commit()) {
+        QMessageBox::warning(
+            this,
+            "Export Failed",
+            QString("Could not save '%1':\n%2").arg(filePath, outFile.errorString()));
+        return;
+    }
+
+    const QFileInfo fi(filePath);
+    settings.setValue("export/lastDir", fi.absolutePath());
+
+    if (m_statusLabel) {
+        m_statusLabel->setStyleSheet("color: #00ffc8; font-weight: bold; font-size: 8.5pt; padding: 2px 2px;");
+        m_statusLabel->setText(
+            QString("✓ Exported %1 · %2 UTC").arg(fi.fileName(), ts.toString("HH:mm:ss")));
+    }
+}
+
+void ConverterLogTab::onCopyBriefing()
+{
+    emit briefingSyncRequested();
+    if (m_briefingText) {
+        QApplication::clipboard()->setText(m_briefingText->toPlainText());
+    }
+
+    const QDateTime ts = m_lastUpdatedUtc.isValid() ? m_lastUpdatedUtc : QDateTime::currentDateTimeUtc();
+    if (m_statusLabel) {
+        m_statusLabel->setStyleSheet("color: #00ffc8; font-weight: bold; font-size: 8.5pt; padding: 2px 2px;");
+        m_statusLabel->setText(
+            QString("✓ Copied briefing to clipboard · %1 UTC").arg(ts.toString("HH:mm:ss")));
     }
 }
 

@@ -585,17 +585,21 @@ OffCourseCorrectionResult NavigationCore::calculate1in60Rule(
         !std::isfinite(distance_remaining_nm) || !std::isfinite(current_heading_deg) ||
         distance_flown_nm <= 0.0 || distance_remaining_nm <= 0.0 || distance_off_course_nm < 0.0) {
         res.valid = false;
+        res.rule_1in60_valid = false;
         res.warning_message = "Invalid distance inputs";
         res.corrected_heading_deg = normalizeHeading(current_heading_deg);
+        res.exact_corrected_heading_deg = res.corrected_heading_deg;
         return res;
     }
 
     // Geometric feasibility guard: perpendicular distance off track cannot exceed distance flown from departure
     if (distance_off_course_nm > distance_flown_nm) {
         res.valid = false;
+        res.rule_1in60_valid = false;
         res.small_angle_warning = true;
         res.warning_message = "Off-course distance exceeds distance flown (geometrically impossible)";
         res.corrected_heading_deg = normalizeHeading(current_heading_deg);
+        res.exact_corrected_heading_deg = res.corrected_heading_deg;
         return res;
     }
 
@@ -608,26 +612,43 @@ OffCourseCorrectionResult NavigationCore::calculate1in60Rule(
     // Total heading correction = TE + CA
     res.total_heading_correction_deg = res.track_error_angle_deg + res.closing_angle_deg;
 
-    // Exact trigonometric comparison (useful when small-angle approximation degrades)
+    // Exact trigonometric solution (always valid when geometrically feasible)
     res.exact_track_error_deg = std::asin(std::clamp(distance_off_course_nm / distance_flown_nm, 0.0, 1.0)) * RAD2DEG;
     res.exact_closing_angle_deg = std::atan2(distance_off_course_nm, distance_remaining_nm) * RAD2DEG;
     res.exact_total_correction_deg = res.exact_track_error_deg + res.exact_closing_angle_deg;
 
+    const double turnSign = is_right_of_course ? -1.0 : +1.0;
+    res.exact_corrected_heading_deg = normalizeHeading(current_heading_deg + turnSign * res.exact_total_correction_deg);
+
+    // Hard breakdown guard: linear 1-in-60 fails geometrically when CA >= 90° or total turn >= 180°
+    res.rule_1in60_valid = (res.closing_angle_deg < 90.0 && res.total_heading_correction_deg < 180.0);
+
     const double ratio_flown = distance_off_course_nm / distance_flown_nm;
     const double ratio_rem = distance_off_course_nm / distance_remaining_nm;
-    if (ratio_flown > 0.25 || ratio_rem > 0.25) {
+    if (!res.rule_1in60_valid) {
         res.small_angle_warning = true;
         std::ostringstream woss;
-        woss << "Off-course ratio > 25% (exact trig correction: "
-             << std::fixed << std::setprecision(1) << res.exact_total_correction_deg << "°)";
+        woss << "1-in-60 small-angle breakdown (linear CA "
+             << std::fixed << std::setprecision(1) << res.closing_angle_deg
+             << "°, Total " << res.total_heading_correction_deg
+             << "°) — Exact trig: TE " << res.exact_track_error_deg
+             << "° + CA " << res.exact_closing_angle_deg
+             << "° = " << res.exact_total_correction_deg
+             << "° → steer " << formatHeading(res.exact_corrected_heading_deg);
         res.warning_message = woss.str();
-    }
-
-    // If aircraft is right of course, turn left (-); if left of course, turn right (+)
-    if (is_right_of_course) {
-        res.corrected_heading_deg = normalizeHeading(current_heading_deg - res.total_heading_correction_deg);
+        res.corrected_heading_deg = res.exact_corrected_heading_deg;
     } else {
-        res.corrected_heading_deg = normalizeHeading(current_heading_deg + res.total_heading_correction_deg);
+        if (ratio_flown > 0.25 || ratio_rem > 0.25) {
+            res.small_angle_warning = true;
+            std::ostringstream woss;
+            woss << "Off-course ratio > 25% — Exact trig: TE "
+                 << std::fixed << std::setprecision(1) << res.exact_track_error_deg
+                 << "° + CA " << res.exact_closing_angle_deg
+                 << "° = " << res.exact_total_correction_deg
+                 << "° → steer " << formatHeading(res.exact_corrected_heading_deg);
+            res.warning_message = woss.str();
+        }
+        res.corrected_heading_deg = normalizeHeading(current_heading_deg + turnSign * res.total_heading_correction_deg);
     }
 
     res.valid = true;

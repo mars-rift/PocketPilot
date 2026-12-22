@@ -10,6 +10,10 @@ public:
     explicit E6BWheelTab(QWidget* parent = nullptr);
 
     void resetDefaults();
+    void restoreState(double rateVal, double hairlineOuterVal);
+
+    double speedRate() const;
+    double hairlineOuterValue() const;
 
 private:
     void setupUI();

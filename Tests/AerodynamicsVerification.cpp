@@ -9,6 +9,7 @@
 #include "../AeroCore/NavigationCore.h"
 #include "../AeroCore/FlightEnvelope.h"
 #include "../AeroCore/UnitConverter.h"
+#include "../AeroCore/Version.h"
 
 using namespace AeroCore;
 
@@ -80,6 +81,20 @@ void testAtmosphereModel()
     // Standard ISA temperature must yield zero temperature error across all layers
     double true_std = AtmosphereModel::calculateTrueAltitude(45000.0, 45000.0, AtmosphereModel::isaTemperatureC(45000.0), 0.0);
     PP_VERIFY_NEAR(true_std, 45000.0, 0.01);
+
+    // Validated domain clamping guards ([-5 km, 32 km] geopotential domain)
+    auto belowMin = AtmosphereModel::calculate(-25000.0, 0.0);
+    PP_VERIFY_NEAR(belowMin.altitude_ft, AtmosphereModel::H_MIN_VALID_FT, 0.1);
+    PP_VERIFY(std::isfinite(belowMin.pressure_pa) && belowMin.pressure_pa > AtmosphereModel::P0_PA);
+
+    auto aboveMax = AtmosphereModel::calculate(150000.0, 0.0);
+    PP_VERIFY_NEAR(aboveMax.altitude_ft, AtmosphereModel::H_MAX_VALID_FT, 0.1);
+    PP_VERIFY(std::isfinite(aboveMax.pressure_pa) && aboveMax.pressure_pa > 0.0);
+
+    PP_VERIFY_NEAR(AtmosphereModel::pressureAltitudeFromPa(0.001), AtmosphereModel::H_MAX_VALID_FT, 0.1);
+    PP_VERIFY_NEAR(AtmosphereModel::pressureAltitudeFromPa(1e9), AtmosphereModel::H_MIN_VALID_FT, 0.1);
+    const double da_extreme = AtmosphereModel::calculateDensityAltitude(AtmosphereModel::H_MAX_VALID_FT, 50.0);
+    PP_VERIFY(std::isfinite(da_extreme) && da_extreme <= AtmosphereModel::H_MAX_VALID_FT + 0.1);
 
     std::cout << " -> AtmosphereModel tests complete.\n" << std::endl;
 }
@@ -223,14 +238,29 @@ void testNavigationAndFuel()
     PP_VERIFY_NEAR(rwy_exact.crosswind_kts, 10.0, 0.01);
     PP_VERIFY_NEAR(rwy_exact.headwind_kts, 17.32, 0.05);
 
-    // 1-in-60 geometric bounds & closing-angle warning check
+    // 1-in-60 geometric bounds, small-angle warning, and linear breakdown guard
     auto oc_impossible = NavigationCore::calculate1in60Rule(10.0, 15.0, 50.0, 90.0, true);
     PP_VERIFY(!oc_impossible.valid);
+    PP_VERIFY(!oc_impossible.rule_1in60_valid);
 
     auto oc_large_ca = NavigationCore::calculate1in60Rule(100.0, 10.0, 20.0, 90.0, true);
     PP_VERIFY(oc_large_ca.valid);
+    PP_VERIFY(oc_large_ca.rule_1in60_valid);
     PP_VERIFY(oc_large_ca.small_angle_warning); // off/rem = 0.50 > 0.25
     PP_VERIFY_NEAR(oc_large_ca.exact_closing_angle_deg, std::atan2(10.0, 20.0) * RAD2DEG, 0.01);
+
+    // Steep closing angle where linear 1-in-60 breaks down (CA = 200° >= 90°), yet exact trig is valid
+    auto oc_breakdown = NavigationCore::calculate1in60Rule(60.0, 10.0, 3.0, 90.0, true);
+    PP_VERIFY(oc_breakdown.valid);
+    PP_VERIFY(!oc_breakdown.rule_1in60_valid);
+    PP_VERIFY(oc_breakdown.small_angle_warning);
+    const double exp_te = std::asin(10.0 / 60.0) * RAD2DEG;
+    const double exp_ca = std::atan2(10.0, 3.0) * RAD2DEG;
+    PP_VERIFY_NEAR(oc_breakdown.exact_track_error_deg, exp_te, 0.01);
+    PP_VERIFY_NEAR(oc_breakdown.exact_closing_angle_deg, exp_ca, 0.01);
+    PP_VERIFY_NEAR(oc_breakdown.exact_corrected_heading_deg, 90.0 - (exp_te + exp_ca), 0.05);
+    PP_VERIFY_EQ(NavigationCore::toAviationHeading(oc_breakdown.exact_corrected_heading_deg), 7);
+    PP_VERIFY_NEAR(oc_breakdown.corrected_heading_deg, oc_breakdown.exact_corrected_heading_deg, 0.01);
 
     // formatTime rounding (> 1 hr)
     PP_VERIFY_EQ(NavigationCore::formatTime(90.9), std::string("1h 31m"));
@@ -255,10 +285,35 @@ void testFlightEnvelope()
     PP_VERIFY(!c172State.has_crossover);
     PP_VERIFY(!c172State.is_in_stall && !c172State.is_overspeed);
 
-    // Transonic C_L,max(M) degradation factor properties
+    // Transonic C_L,max(M) degradation factor properties (jets + turboprop low-MMO floor)
     PP_VERIFY_NEAR(FlightEnvelope::transonicClMaxRatio(0.30, 0.82, true), 1.0, 1e-6);
     const double kAtMmo = FlightEnvelope::transonicClMaxRatio(0.82, 0.82, true);
     PP_VERIFY(kAtMmo > 0.50 && kAtMmo < 0.65);
+
+    // Low-MMO turboprop (King Air 350, MMO 0.58) must not incur shock degradation at incompressible Mach <= 0.3375
+    const auto& ka350 = presets[1];
+    PP_VERIFY_NEAR(FlightEnvelope::transonicClMaxRatio(0.30, ka350.mmo, true), 1.0, 1e-6);
+    const double kaClAtMmo = FlightEnvelope::transonicClMaxRatio(ka350.mmo, ka350.mmo, true);
+    PP_VERIFY(kaClAtMmo > 0.75 && kaClAtMmo < 0.85);
+    auto kaCeilingState = FlightEnvelope::evaluateState(ka350, ka350.service_ceiling_ft, 180.0, 0.0, 1.3);
+    PP_VERIFY_NEAR(kaCeilingState.cl_max_ratio, 1.0, 1e-6);
+
+    // Every Mach-limited nominal mid-cruise preset must have its 1.3g Coffin Corner above its certified service ceiling
+    for (const auto& preset : presets) {
+        if (!preset.has_mach_limit) continue;
+        const double presetCoffin = FlightEnvelope::calculateCoffinCornerAltitude(preset, 0.0, 1.3);
+        PP_VERIFY(presetCoffin > preset.service_ceiling_ft + 500.0);
+    }
+
+    // Boeing 777F mid-cruise preset check (Coffin Corner cleanly above FL431 ceiling)
+    const auto& b777f = presets[7];
+    const double b777fCoffin = FlightEnvelope::calculateCoffinCornerAltitude(b777f, 0.0, 1.3);
+    PP_VERIFY(b777fCoffin > 45000.0 && b777fCoffin < 48000.0);
+
+    // Single-source semantic version header sanity
+    static_assert(POCKETPILOT_VERSION_MAJOR == 2, "Expected major version 2");
+    static_assert(POCKETPILOT_VERSION_MINOR == 6, "Expected minor version 6");
+    PP_VERIFY_EQ(std::string(POCKETPILOT_VERSION_STR), std::string("2.6.0"));
 
     // Boeing 737-800: realistic 1.3g Coffin Corner (~FL433) vs 1.0g (~FL488)
     const auto& b737 = presets[3];

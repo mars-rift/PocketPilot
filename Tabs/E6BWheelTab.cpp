@@ -65,8 +65,23 @@ void E6BWheelTab::setupUI()
 
 void E6BWheelTab::resetDefaults()
 {
+    restoreState(150.0, 15.0);
+}
+
+void E6BWheelTab::restoreState(double rateVal, double hairlineOuterVal)
+{
     if (m_e6bWidget) {
-        m_e6bWidget->setSpeedRate(150.0);
-        m_e6bWidget->setHairlineCursor(15.0);
+        m_e6bWidget->setSpeedRate(rateVal);
+        m_e6bWidget->setHairlineCursor(hairlineOuterVal);
     }
+}
+
+double E6BWheelTab::speedRate() const
+{
+    return m_e6bWidget ? m_e6bWidget->currentRateValue() : 150.0;
+}
+
+double E6BWheelTab::hairlineOuterValue() const
+{
+    return m_e6bWidget ? m_e6bWidget->currentOuterValue() : 15.0;
 }

@@ -8,10 +8,12 @@ namespace AeroCore {
 namespace {
 
 // Smooth monotonic transonic C_L,max degradation parameters:
-// Onset at mu = M / MMO = 0.45; reaches ~0.581 of low-speed C_L,max at M = MMO (c_b = 0.72),
-// guaranteeing Phi(M) = M^2 * k_CL(M) is strictly increasing for unique buffet Mach inversion.
+// Onset at mu = M / M_ref = 0.45 with physical minimum M_ref = max(MMO, 0.75) (onset >= M 0.3375);
+// reaches ~0.581 of low-speed C_L,max at M = M_ref (c_b = 0.72), guaranteeing Phi(M) = M^2 * k_CL(M)
+// is strictly increasing for unique buffet Mach inversion across both jets and turboprops.
 constexpr double TRANSONIC_ONSET_RATIO = 0.45;
 constexpr double TRANSONIC_BUFFET_COEFF = 0.72;
+constexpr double MIN_TRANSONIC_REF_MACH = 0.75;
 
 double sanitizeLoadFactor(double load_factor_g)
 {
@@ -169,8 +171,8 @@ std::vector<AircraftProfile> FlightEnvelope::getPresets()
         {
             "Boeing 777F",
             "Widebody Cargo Freighter",
-            128.0,  // VS0
-            158.0,  // VS1
+            115.0,  // VS0 (nominal mid-cruise weight)
+            142.0,  // VS1 (nominal mid-cruise weight)
             330.0,  // VMO
             0.87,   // MMO
             43100.0,// Service Ceiling (FL431)
@@ -199,12 +201,13 @@ double FlightEnvelope::transonicClMaxRatio(double mach, double mmo, bool has_mac
         return 1.0;
     }
 
-    const double mu = mach / mmo;
+    const double m_ref = std::max(mmo, MIN_TRANSONIC_REF_MACH);
+    const double mu = mach / m_ref;
     if (mu <= TRANSONIC_ONSET_RATIO) {
         return 1.0;
     }
 
-    // Clamp shock-separation degradation at M = MMO so Phi(M) remains strictly monotonic above Coffin Corner
+    // Clamp shock-separation degradation at M = m_ref so Phi(M) remains strictly monotonic above Coffin Corner
     const double s = std::clamp((mu - TRANSONIC_ONSET_RATIO) / (1.0 - TRANSONIC_ONSET_RATIO), 0.0, 1.0);
     return 1.0 / (1.0 + TRANSONIC_BUFFET_COEFF * s * s);
 }
@@ -227,20 +230,21 @@ double FlightEnvelope::calculateLowSpeedBuffetMach(
     const double target_phi = (n / atmo.pressure_ratio_delta) * base_ratio * base_ratio;
     const double m_incomp = std::sqrt(target_phi);
 
-    if (!profile.has_mach_limit || profile.mmo <= 0.0 || m_incomp <= TRANSONIC_ONSET_RATIO * profile.mmo) {
+    const double m_ref = std::max(profile.mmo, MIN_TRANSONIC_REF_MACH);
+    if (!profile.has_mach_limit || profile.mmo <= 0.0 || m_incomp <= TRANSONIC_ONSET_RATIO * m_ref) {
         return m_incomp;
     }
 
-    // Above MMO, k_CL is floored at k_CL(MMO) so closed-form applies directly
-    const double k_floor = transonicClMaxRatio(profile.mmo, profile.mmo, true);
-    const double phi_at_mmo = profile.mmo * profile.mmo * k_floor;
-    if (target_phi >= phi_at_mmo) {
+    // Above m_ref, k_CL is floored at k_CL(m_ref) so closed-form applies directly
+    const double k_floor = transonicClMaxRatio(m_ref, profile.mmo, true);
+    const double phi_at_ref = m_ref * m_ref * k_floor;
+    if (target_phi >= phi_at_ref) {
         return std::sqrt(target_phi / k_floor);
     }
 
-    // Solve M^2 * transonicClMaxRatio(M, mmo, true) == target_phi via bisection on [m_incomp, mmo]
+    // Solve M^2 * transonicClMaxRatio(M, profile.mmo, true) == target_phi via bisection on [m_incomp, m_ref]
     double lo = m_incomp;
-    double hi = profile.mmo;
+    double hi = m_ref;
     for (int iter = 0; iter < 48; ++iter) {
         const double mid = 0.5 * (lo + hi);
         const double phi = mid * mid * transonicClMaxRatio(mid, profile.mmo, true);

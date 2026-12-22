@@ -134,6 +134,7 @@
     <ClInclude Include="AeroCore\NavigationCore.h" />
     <ClInclude Include="AeroCore\FlightEnvelope.h" />
     <ClInclude Include="AeroCore\UnitConverter.h" />
+    <ClInclude Include="AeroCore\Version.h" />
     <ClInclude Include="Tabs\UiHelpers.h" />
     <ClInclude Include="Widgets\AviationIcons.h" />
     <ClCompile Include="main.cpp" />

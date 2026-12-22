@@ -1,8 +1,11 @@
 #pragma once
 
-#include <QtWidgets/QWidget>
+#include <QtCore/QDateTime>
+#include <QtCore/QString>
 #include <QtWidgets/QDoubleSpinBox>
+#include <QtWidgets/QLabel>
 #include <QtWidgets/QTextEdit>
+#include <QtWidgets/QWidget>
 
 class ConverterLogTab : public QWidget {
     Q_OBJECT
@@ -10,14 +13,16 @@ class ConverterLogTab : public QWidget {
 public:
     explicit ConverterLogTab(QWidget* parent = nullptr);
 
-    void setBriefingHtml(const QString& html);
+    void setBriefingHtml(const QString& html, const QDateTime& updatedUtc);
     void resetDefaults();
 
 signals:
-    void refreshBriefingRequested();
+    void briefingSyncRequested();
 
 private:
     void setupUI();
+    void onExportBriefing();
+    void onCopyBriefing();
     void updateSpeedFromKts(double kts, QDoubleSpinBox* skipSpin = nullptr);
     void updateDistFromNm(double nm, QDoubleSpinBox* skipSpin = nullptr);
     void updatePressFromInHg(double inHg, QDoubleSpinBox* skipSpin = nullptr);
@@ -46,4 +51,7 @@ private:
     QDoubleSpinBox* m_jetALbsSpin = nullptr;
 
     QTextEdit* m_briefingText = nullptr;
+    QLabel* m_statusLabel = nullptr;
+    QString m_briefingHtml;
+    QDateTime m_lastUpdatedUtc;
 };

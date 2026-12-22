@@ -4,18 +4,45 @@ if(POLICY CMP0141)
     cmake_policy(SET CMP0141 NEW)
 endif()
 
+# Parse canonical semantic version from AeroCore/Version.h (single source of truth)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/AeroCore/Version.h" _pp_version_header)
+string(REGEX MATCH "#define[ \t]+POCKETPILOT_VERSION_MAJOR[ \t]+([0-9]+)" _ "${_pp_version_header}")
+set(_pp_ver_major "${CMAKE_MATCH_1}")
+string(REGEX MATCH "#define[ \t]+POCKETPILOT_VERSION_MINOR[ \t]+([0-9]+)" _ "${_pp_version_header}")
+set(_pp_ver_minor "${CMAKE_MATCH_1}")
+string(REGEX MATCH "#define[ \t]+POCKETPILOT_VERSION_PATCH[ \t]+([0-9]+)" _ "${_pp_version_header}")
+set(_pp_ver_patch "${CMAKE_MATCH_1}")
+if("${_pp_ver_major}" STREQUAL "" OR "${_pp_ver_minor}" STREQUAL "" OR "${_pp_ver_patch}" STREQUAL "")
+    message(FATAL_ERROR "Failed to parse POCKETPILOT_VERSION_* macros from AeroCore/Version.h")
+endif()
+
 project(PocketPilot
-    VERSION 2.5.0
+    VERSION "${_pp_ver_major}.${_pp_ver_minor}.${_pp_ver_patch}"
     DESCRIPTION "C++17 / Qt 6 Aviation Flight Computer & High-Altitude Aerodynamics Workbench"
     LANGUAGES CXX
 )
 
 option(POCKETPILOT_BUILD_GUI "Build the Qt 6 desktop GUI application" ON)
 option(POCKETPILOT_BUILD_TESTS "Build standalone headless AeroCore verification test suites" ON)
+option(POCKETPILOT_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+
+function(pocketpilot_apply_warnings target_name)
+    if(MSVC)
+        target_compile_options(${target_name} PRIVATE /W4 /permissive- /sdl /utf-8 /fp:precise)
+        if(POCKETPILOT_WARNINGS_AS_ERRORS)
+            target_compile_options(${target_name} PRIVATE /WX)
+        endif()
+    else()
+        target_compile_options(${target_name} PRIVATE -Wall -Wextra -Wpedantic)
+        if(POCKETPILOT_WARNINGS_AS_ERRORS)
+            target_compile_options(${target_name} PRIVATE -Werror)
+        endif()
+    endif()
+endfunction()
 
 # -----------------------------------------------------------------------------
 # 1. Headless, UI-Independent Aeronautical Physics & Navigation Library
@@ -30,6 +57,7 @@ add_library(AeroCore STATIC
     AeroCore/NavigationCore.h
     AeroCore/NavigationCore.cpp
     AeroCore/UnitConverter.h
+    AeroCore/Version.h
 )
 add_library(AeroCore::AeroCore ALIAS AeroCore)
 
@@ -38,11 +66,7 @@ target_include_directories(AeroCore
         "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 
-if(MSVC)
-    target_compile_options(AeroCore PRIVATE /W4 /permissive- /sdl /utf-8 /fp:precise)
-else()
-    target_compile_options(AeroCore PRIVATE -Wall -Wextra -Wpedantic)
-endif()
+pocketpilot_apply_warnings(AeroCore)
 
 # -----------------------------------------------------------------------------
 # 2. Headless Verification Tests (No Qt dependency — runs in Debug & Release)
@@ -62,13 +86,8 @@ if(POCKETPILOT_BUILD_TESTS)
     )
     target_link_libraries(E6BComprehensiveTests PRIVATE AeroCore::AeroCore)
 
-    if(MSVC)
-        target_compile_options(AerodynamicsVerification PRIVATE /W4 /permissive- /sdl /utf-8)
-        target_compile_options(E6BComprehensiveTests PRIVATE /W4 /permissive- /sdl /utf-8)
-    else()
-        target_compile_options(AerodynamicsVerification PRIVATE -Wall -Wextra -Wpedantic)
-        target_compile_options(E6BComprehensiveTests PRIVATE -Wall -Wextra -Wpedantic)
-    endif()
+    pocketpilot_apply_warnings(AerodynamicsVerification)
+    pocketpilot_apply_warnings(E6BComprehensiveTests)
 
     add_test(NAME AeroCore.AerodynamicsVerification COMMAND AerodynamicsVerification)
     add_test(NAME AeroCore.E6BComprehensiveTests COMMAND E6BComprehensiveTests)
@@ -137,16 +156,14 @@ if(POCKETPILOT_BUILD_GUI)
             Qt6::Svg
     )
 
+    pocketpilot_apply_warnings(PocketPilot)
     if(MSVC)
         target_compile_options(PocketPilot PRIVATE
-            /W4 /permissive- /sdl /utf-8 /fp:precise
             /external:anglebrackets /external:W0
             $<$<CONFIG:Release>:/Z7>
         )
         target_link_options(PocketPilot PRIVATE
             $<$<CONFIG:Release>:/DEBUG /OPT:REF /OPT:ICF>
         )
-    else()
-        target_compile_options(PocketPilot PRIVATE -Wall -Wextra -Wpedantic)
     endif()
 endif()

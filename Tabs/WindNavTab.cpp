@@ -372,30 +372,60 @@ void WindNavTab::onOffCourseInputsChanged()
     const bool isRight = m_ocSideCombo->currentData().toBool();
 
     const auto res = AeroCore::NavigationCore::calculate1in60Rule(distFlown, distOff, distRem, curHdg, isRight);
-    if (res.valid) {
+    auto setOcTooltip = [this](const QString& tip) {
+        m_ocTeLabel->setToolTip(tip);
+        m_ocCaLabel->setToolTip(tip);
+        m_ocTotalCorrLabel->setToolTip(tip);
+        m_ocNewHdgLabel->setToolTip(tip);
+    };
+
+    if (!res.valid) {
+        // State 3: Geometrically impossible inputs (e.g. off-course > distance flown)
+        m_ocTeLabel->setText("ERR");
+        m_ocCaLabel->setText("ERR");
+        m_ocTotalCorrLabel->setText("INVALID");
+        m_ocNewHdgLabel->setText("--°");
+        UiHelpers::setCardValueColor(m_ocTeLabel, "#ff5555");
+        UiHelpers::setCardValueColor(m_ocCaLabel, "#ff5555");
+        UiHelpers::setCardValueColor(m_ocTotalCorrLabel, "#ff5555");
+        UiHelpers::setCardValueColor(m_ocNewHdgLabel, "#ff5555");
+        setOcTooltip(QString::fromStdString(res.warning_message));
+    } else if (!res.rule_1in60_valid) {
+        // State 2: Geometrically feasible, but linear 1-in-60 approximation broke down (CA >= 90° or Total >= 180°)
+        const QString trigHdg = QString::fromStdString(
+            AeroCore::NavigationCore::formatHeading(res.exact_corrected_heading_deg));
+        m_ocTeLabel->setText("N/A");
+        m_ocCaLabel->setText("N/A");
+        m_ocTotalCorrLabel->setText("OUT OF RNG");
+        m_ocNewHdgLabel->setText(QString("%1 (TRIG)").arg(trigHdg));
+        UiHelpers::setCardValueColor(m_ocTeLabel, "#ffaa00");
+        UiHelpers::setCardValueColor(m_ocCaLabel, "#ffaa00");
+        UiHelpers::setCardValueColor(m_ocTotalCorrLabel, "#ffaa00");
+        UiHelpers::setCardValueColor(m_ocNewHdgLabel, "#ffaa00");
+        setOcTooltip(QString::fromStdString(res.warning_message));
+    } else {
+        // State 1: Normal / Small-angle caution 1-in-60 readout
         const QString dirPrefix = isRight ? "L " : "R ";
         m_ocTeLabel->setText(QString("%1°").arg(res.track_error_angle_deg, 0, 'f', 1));
         m_ocCaLabel->setText(QString("%1°").arg(res.closing_angle_deg, 0, 'f', 1));
         m_ocTotalCorrLabel->setText(QString("%1%2°").arg(dirPrefix).arg(res.total_heading_correction_deg, 0, 'f', 1));
         m_ocNewHdgLabel->setText(QString::fromStdString(AeroCore::NavigationCore::formatHeading(res.corrected_heading_deg)));
 
+        UiHelpers::setCardValueColor(m_ocTeLabel, "#ffaa00");
+        UiHelpers::setCardValueColor(m_ocCaLabel, "#d090ff");
+        UiHelpers::setCardValueColor(m_ocNewHdgLabel, "#00ff9d");
+
         if (res.small_angle_warning) {
             UiHelpers::setCardValueColor(m_ocTotalCorrLabel, "#ffaa00");
-            m_ocTotalCorrLabel->setToolTip(QString::fromStdString(res.warning_message));
+            setOcTooltip(QString::fromStdString(res.warning_message));
         } else {
             UiHelpers::setCardValueColor(m_ocTotalCorrLabel, "#00d2ff");
-            m_ocTotalCorrLabel->setToolTip(QString("Exact trig: TE %1° + CA %2° = %3°")
+            setOcTooltip(QString("Exact trig: TE %1° + CA %2° = %3° → steer %4")
                 .arg(res.exact_track_error_deg, 0, 'f', 1)
                 .arg(res.exact_closing_angle_deg, 0, 'f', 1)
-                .arg(res.exact_total_correction_deg, 0, 'f', 1));
+                .arg(res.exact_total_correction_deg, 0, 'f', 1)
+                .arg(QString::fromStdString(AeroCore::NavigationCore::formatHeading(res.exact_corrected_heading_deg))));
         }
-    } else {
-        m_ocTeLabel->setText("ERR");
-        m_ocCaLabel->setText("ERR");
-        m_ocTotalCorrLabel->setText("INVALID");
-        m_ocNewHdgLabel->setText("--°");
-        UiHelpers::setCardValueColor(m_ocTotalCorrLabel, "#ff5555");
-        m_ocTotalCorrLabel->setToolTip(QString::fromStdString(res.warning_message));
     }
 }
 
@@ -584,6 +614,7 @@ void WindNavTab::onViewDeviationCard()
 void WindNavTab::resetDefaults()
 {
     restoreState(90.0, 150.0, 45.0, 30.0, 0.0, true);
+    restoreSecondaryState(90.0, 82.0, 150.0, 127.0, 30.0, 3.0, 120.0, 90.0, true);
 }
 
 void WindNavTab::restoreState(double tc, double tas, double wdir, double wspd, double magVar, bool useDev)
@@ -601,9 +632,41 @@ void WindNavTab::restoreState(double tc, double tas, double wdir, double wspd, d
     onWindTriangleInputsChanged();
 }
 
+void WindNavTab::restoreSecondaryState(
+    double invCourse, double invHdg, double invTas, double invGs,
+    double ocDistFlown, double ocDistOff, double ocDistRem, double ocCurHdg, bool ocIsRight)
+{
+    {
+        QSignalBlocker b1(m_invCourseSpin), b2(m_invHdgSpin), b3(m_invTasSpin), b4(m_invGsSpin),
+            b5(m_ocDistFlownSpin), b6(m_ocDistOffSpin), b7(m_ocDistRemSpin), b8(m_ocCurHdgSpin), b9(m_ocSideCombo);
+        m_invCourseSpin->setHeading(invCourse);
+        m_invHdgSpin->setHeading(invHdg);
+        m_invTasSpin->setValue(std::clamp(invTas, 10.0, 1800.0));
+        m_invGsSpin->setValue(std::clamp(invGs, 0.0, 2000.0));
+
+        m_ocDistFlownSpin->setValue(std::clamp(ocDistFlown, 1.0, 5000.0));
+        m_ocDistOffSpin->setValue(std::clamp(ocDistOff, 0.0, 500.0));
+        m_ocDistRemSpin->setValue(std::clamp(ocDistRem, 1.0, 5000.0));
+        m_ocCurHdgSpin->setHeading(ocCurHdg);
+        m_ocSideCombo->setCurrentIndex(ocIsRight ? 0 : 1);
+    }
+    onInverseWindInputsChanged();
+    onOffCourseInputsChanged();
+}
+
 double WindNavTab::trueCourseDeg() const { return m_wtCourseSpin ? m_wtCourseSpin->headingDeg() : 90.0; }
 double WindNavTab::tasKts() const { return m_wtTasSpin ? m_wtTasSpin->value() : 150.0; }
 double WindNavTab::windDirDeg() const { return m_wtWindDirSpin ? m_wtWindDirSpin->headingDeg() : 45.0; }
 double WindNavTab::windSpeedKts() const { return m_wtWindSpeedSpin ? m_wtWindSpeedSpin->value() : 30.0; }
 double WindNavTab::magVarDeg() const { return m_wtMagVarSpin ? m_wtMagVarSpin->value() : 0.0; }
 bool WindNavTab::useDeviationCard() const { return !m_wtUseDevCheck || m_wtUseDevCheck->isChecked(); }
+
+double WindNavTab::invCourseDeg() const { return m_invCourseSpin ? m_invCourseSpin->headingDeg() : 90.0; }
+double WindNavTab::invHeadingDeg() const { return m_invHdgSpin ? m_invHdgSpin->headingDeg() : 82.0; }
+double WindNavTab::invTasKts() const { return m_invTasSpin ? m_invTasSpin->value() : 150.0; }
+double WindNavTab::invGsKts() const { return m_invGsSpin ? m_invGsSpin->value() : 127.0; }
+double WindNavTab::ocDistFlownNm() const { return m_ocDistFlownSpin ? m_ocDistFlownSpin->value() : 30.0; }
+double WindNavTab::ocDistOffNm() const { return m_ocDistOffSpin ? m_ocDistOffSpin->value() : 3.0; }
+double WindNavTab::ocDistRemNm() const { return m_ocDistRemSpin ? m_ocDistRemSpin->value() : 120.0; }
+double WindNavTab::ocCurrentHeadingDeg() const { return m_ocCurHdgSpin ? m_ocCurHdgSpin->headingDeg() : 90.0; }
+bool WindNavTab::ocIsRightOfCourse() const { return !m_ocSideCombo || m_ocSideCombo->currentData().toBool(); }

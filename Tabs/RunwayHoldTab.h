@@ -18,9 +18,20 @@ public:
     explicit RunwayHoldTab(QWidget* parent = nullptr);
 
     void resetDefaults();
+    void restoreState(
+        int runwayNum, double runwayMagHdg, double windDirDeg, double windSpeedKts, double windGustKts, double maxXwKts,
+        double holdInboundDeg, bool holdStandardRight, double holdAcHeadingDeg);
 
-    AeroCore::RunwayWindResult currentRunwayResult() const;
+    int runwayNumber() const;
+    double runwayMagHeadingDeg() const;
+    double windDirDeg() const;
+    double windSpeedKts() const;
+    double windGustKts() const;
     double maxCrosswindLimit() const;
+    double holdInboundCourseDeg() const;
+    bool holdIsStandardRight() const;
+    double holdAircraftHeadingDeg() const;
+    AeroCore::RunwayWindResult currentRunwayResult() const;
     AeroCore::HoldingPatternResult currentHoldingResult() const;
 
 public slots:

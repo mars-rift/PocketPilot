@@ -1,9 +1,11 @@
 #pragma once
 
-#include <QtWidgets/QMainWindow>
-#include <QtWidgets/QTabWidget>
+#include <QtGui/QIcon>
 #include <QtWidgets/QComboBox>
 #include <QtWidgets/QLabel>
+#include <QtWidgets/QMainWindow>
+#include <QtWidgets/QPushButton>
+#include <QtWidgets/QTabWidget>
 #include <vector>
 
 #include "AeroCore/FlightEnvelope.h"
@@ -33,17 +35,20 @@ protected:
 
 private slots:
     void onProfileSelected(int index);
-    void onGenerateFlightBriefing();
+    void onViewFlightBriefing();
     void onResetDefaults();
     void onShowDisclaimerDialog();
 
 private:
+    static constexpr int BRIEFING_TAB_INDEX = 8;
+
     void setupUI();
     void setupStyling();
     void populateProfiles();
     void updateTabIcons();
+    void updateBriefingHeaderButton();
     void updateAircraftBadge();
-    void generateFlightBriefing(bool switchToTab);
+    void generateFlightBriefing();
     void loadSettings();
     void saveSettings() const;
 
@@ -52,6 +57,10 @@ private:
     int m_hoveredTabIndex = -1;
     QComboBox* m_profileCombo = nullptr;
     QLabel* m_aircraftInfoBadge = nullptr;
+    QPushButton* m_briefingBtn = nullptr;
+    QIcon m_briefingBtnIconNormal;
+    QIcon m_briefingBtnIconActive;
+    bool m_suppressLiveBriefing = false;
 
     // Modular Tab Controllers
     HighAltitudeTab* m_highAltTab = nullptr;

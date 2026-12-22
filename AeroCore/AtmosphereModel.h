@@ -50,6 +50,8 @@ public:
     static constexpr double H_STRATO2_FT = H_STRATO2_M * M_TO_FT;   // Mid-stratosphere base altitude (ft)
     static constexpr double LAPSE_STRATO2_K_M = 0.001;              // Mid-stratosphere lapse rate (K/m, 20-32 km)
     static constexpr double P_STRATO2_PA = 5474.8774242810505;      // Exact ICAO pressure at 20 km (Pa)
+    static constexpr double H_MIN_VALID_M = -5000.0;                // Lower validated geopotential altitude (-5 km)
+    static constexpr double H_MIN_VALID_FT = H_MIN_VALID_M * M_TO_FT; // ~-16,404 ft
     static constexpr double H_MAX_VALID_M = 32000.0;                // Upper validated geopotential altitude (32 km)
     static constexpr double H_MAX_VALID_FT = H_MAX_VALID_M * M_TO_FT; // ~104,987 ft
 

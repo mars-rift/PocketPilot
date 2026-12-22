@@ -5,6 +5,7 @@
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QVBoxLayout>
 #include <QtCore/QSignalBlocker>
+#include <algorithm>
 
 RunwayHoldTab::RunwayHoldTab(QWidget* parent)
     : QWidget(parent)
@@ -96,7 +97,7 @@ void RunwayHoldTab::setupUI()
             QSignalBlocker b(m_rwWindDirSpin);
             m_rwWindDirSpin->setHeading(wdir);
         }
-        emit stateChanged();
+        onRunwayWindInputsChanged();
     });
 
     hLayout->addWidget(leftPanel, 1);
@@ -144,27 +145,32 @@ void RunwayHoldTab::setupUI()
     hLayout->addWidget(rightPanel, 1);
 }
 
+int RunwayHoldTab::runwayNumber() const { return m_rwNumberSpin ? m_rwNumberSpin->value() : 27; }
+double RunwayHoldTab::runwayMagHeadingDeg() const { return m_rwMagHeadingSpin ? m_rwMagHeadingSpin->headingDeg() : 270.0; }
+double RunwayHoldTab::windDirDeg() const { return m_rwWindDirSpin ? m_rwWindDirSpin->headingDeg() : 300.0; }
+double RunwayHoldTab::windSpeedKts() const { return m_rwWindSpeedSpin ? m_rwWindSpeedSpin->value() : 18.0; }
+double RunwayHoldTab::windGustKts() const { return m_rwWindGustSpin ? m_rwWindGustSpin->value() : 24.0; }
+double RunwayHoldTab::maxCrosswindLimit() const { return m_rwMaxXwSpin ? m_rwMaxXwSpin->value() : 20.0; }
+double RunwayHoldTab::holdInboundCourseDeg() const { return m_hpInboundCourseSpin ? m_hpInboundCourseSpin->headingDeg() : 180.0; }
+bool RunwayHoldTab::holdIsStandardRight() const { return !m_hpTurnDirCombo || m_hpTurnDirCombo->currentIndex() == 0; }
+double RunwayHoldTab::holdAircraftHeadingDeg() const { return m_hpAircraftHeadingSpin ? m_hpAircraftHeadingSpin->headingDeg() : 0.0; }
+
 AeroCore::RunwayWindResult RunwayHoldTab::currentRunwayResult() const
 {
     return AeroCore::NavigationCore::calculateRunwayWindExact(
-        m_rwNumberSpin ? m_rwNumberSpin->value() : 27,
-        m_rwMagHeadingSpin ? m_rwMagHeadingSpin->headingDeg() : 270.0,
-        m_rwWindDirSpin ? m_rwWindDirSpin->headingDeg() : 300.0,
-        m_rwWindSpeedSpin ? m_rwWindSpeedSpin->value() : 18.0,
-        m_rwWindGustSpin ? m_rwWindGustSpin->value() : 24.0);
-}
-
-double RunwayHoldTab::maxCrosswindLimit() const
-{
-    return m_rwMaxXwSpin ? m_rwMaxXwSpin->value() : 20.0;
+        runwayNumber(),
+        runwayMagHeadingDeg(),
+        windDirDeg(),
+        windSpeedKts(),
+        windGustKts());
 }
 
 AeroCore::HoldingPatternResult RunwayHoldTab::currentHoldingResult() const
 {
     return AeroCore::NavigationCore::calculateHoldingEntry(
-        m_hpInboundCourseSpin ? m_hpInboundCourseSpin->headingDeg() : 180.0,
-        m_hpAircraftHeadingSpin ? m_hpAircraftHeadingSpin->headingDeg() : 0.0,
-        !m_hpTurnDirCombo || m_hpTurnDirCombo->currentIndex() == 0);
+        holdInboundCourseDeg(),
+        holdAircraftHeadingDeg(),
+        holdIsStandardRight());
 }
 
 void RunwayHoldTab::onRunwayWindInputsChanged()
@@ -203,19 +209,26 @@ void RunwayHoldTab::onHoldingPatternInputsChanged()
 
 void RunwayHoldTab::resetDefaults()
 {
+    restoreState(27, 270.0, 300.0, 18.0, 24.0, 20.0, 180.0, true, 360.0);
+}
+
+void RunwayHoldTab::restoreState(
+    int runwayNum, double runwayMagHdg, double windDirDeg, double windSpeedKts, double windGustKts, double maxXwKts,
+    double holdInboundDeg, bool holdStandardRight, double holdAcHeadingDeg)
+{
     {
         QSignalBlocker b1(m_rwNumberSpin), b2(m_rwMagHeadingSpin), b3(m_rwWindDirSpin),
             b4(m_rwWindSpeedSpin), b5(m_rwWindGustSpin), b6(m_rwMaxXwSpin),
             b7(m_hpInboundCourseSpin), b8(m_hpTurnDirCombo), b9(m_hpAircraftHeadingSpin);
-        m_rwNumberSpin->setValue(27);
-        m_rwMagHeadingSpin->setHeading(270.0);
-        m_rwWindDirSpin->setHeading(300.0);
-        m_rwWindSpeedSpin->setValue(18.0);
-        m_rwWindGustSpin->setValue(24.0);
-        m_rwMaxXwSpin->setValue(20.0);
-        m_hpInboundCourseSpin->setHeading(180.0);
-        m_hpTurnDirCombo->setCurrentIndex(0);
-        m_hpAircraftHeadingSpin->setHeading(360.0);
+        m_rwNumberSpin->setValue(std::clamp(runwayNum, 1, 36));
+        m_rwMagHeadingSpin->setHeading(runwayMagHdg);
+        m_rwWindDirSpin->setHeading(windDirDeg);
+        m_rwWindSpeedSpin->setValue(std::clamp(windSpeedKts, 0.0, 100.0));
+        m_rwWindGustSpin->setValue(std::clamp(windGustKts, 0.0, 100.0));
+        m_rwMaxXwSpin->setValue(std::clamp(maxXwKts, 5.0, 50.0));
+        m_hpInboundCourseSpin->setHeading(holdInboundDeg);
+        m_hpTurnDirCombo->setCurrentIndex(holdStandardRight ? 0 : 1);
+        m_hpAircraftHeadingSpin->setHeading(holdAcHeadingDeg);
     }
     onRunwayWindInputsChanged();
     onHoldingPatternInputsChanged();

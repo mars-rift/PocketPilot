@@ -20,6 +20,9 @@ public:
     void setHighAltTasProvider(std::function<double()> provider);
     void resetDefaults();
     void restoreState(double tc, double tas, double wdir, double wspd, double magVar, bool useDev);
+    void restoreSecondaryState(
+        double invCourse, double invHdg, double invTas, double invGs,
+        double ocDistFlown, double ocDistOff, double ocDistRem, double ocCurHdg, bool ocIsRight);
 
     AeroCore::WindTriangleResult currentWindResult() const;
     double trueCourseDeg() const;
@@ -28,6 +31,17 @@ public:
     double windSpeedKts() const;
     double magVarDeg() const;
     bool useDeviationCard() const;
+
+    // Secondary solver getters for session persistence
+    double invCourseDeg() const;
+    double invHeadingDeg() const;
+    double invTasKts() const;
+    double invGsKts() const;
+    double ocDistFlownNm() const;
+    double ocDistOffNm() const;
+    double ocDistRemNm() const;
+    double ocCurrentHeadingDeg() const;
+    bool ocIsRightOfCourse() const;
 
 public slots:
     void onWindTriangleInputsChanged();

@@ -54,6 +54,9 @@
     <ClInclude Include="AeroCore\UnitConverter.h">
       <Filter>AeroCore</Filter>
     </ClInclude>
+    <ClInclude Include="AeroCore\Version.h">
+      <Filter>AeroCore</Filter>
+    </ClInclude>
     <ClCompile Include="AeroCore\AtmosphereModel.cpp">
       <Filter>AeroCore</Filter>
     </ClCompile>

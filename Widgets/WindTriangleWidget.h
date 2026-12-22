@@ -38,5 +38,6 @@ private:
     void drawAvionicsBadge(QPainter& p, const QPointF& anchor, const QPointF& outwardDir, double offsetDist,
                            const QString& line1, const QString& line2, const QColor& color);
     void drawAircraftSymbol(QPainter& p, const QPointF& center, double heading_deg);
+    void drawBottomLegend(QPainter& p, const QRect& widgetRect);
     void drawHUDOverlays(QPainter& p, const QRect& widgetRect);
 };

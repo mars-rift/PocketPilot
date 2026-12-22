@@ -239,6 +239,8 @@ void testVector7_OffCourseCorrection_1in60Rule()
 
     auto corr = NavigationCore::calculate1in60Rule(dist_flown, dist_off, dist_rem, cur_hdg, true);
     PP_VERIFY(corr.valid);
+    PP_VERIFY(corr.rule_1in60_valid);
+    PP_VERIFY_NEAR(corr.exact_corrected_heading_deg, 82.83, 0.15);
 
     printCockpitMatch("Track Error Angle (TE)", corr.track_error_angle_deg, 6.0, "°", static_cast<int>(std::round(corr.track_error_angle_deg)), 6);
     PP_VERIFY_EQ(static_cast<int>(std::round(corr.track_error_angle_deg)), 6);

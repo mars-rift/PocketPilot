@@ -280,20 +280,27 @@ void HighAltitudeTab::setAircraftProfile(const AeroCore::AircraftProfile& profil
         else curState = AeroCore::CompressibilityModel::fromTAS(curVal, curAlt, deltaIsa, recovery);
 
         const auto atmo = AeroCore::AtmosphereModel::calculate(curAlt, deltaIsa);
-        const auto cruiseState = AeroCore::CompressibilityModel::fromMach(m_profile.typical_cruise_mach, curAlt, deltaIsa, recovery);
         const auto op = AeroCore::FlightEnvelope::evaluateState(m_profile, curAlt, curState, deltaIsa, loadFactorG());
 
         if (op.is_overspeed || op.is_in_stall) {
             QSignalBlocker bSpd(m_speedSpin);
-            const auto minSafeState = AeroCore::CompressibilityModel::fromTAS(op.stall_tas_kts + 15.0, curAlt, deltaIsa, recovery);
-            if (m_currentSpeedMode == 0) {
-                const double loCas = std::min(minSafeState.cas_kts, m_profile.vmo_kts - 5.0);
-                m_speedSpin->setValue(std::clamp(cruiseState.cas_kts, std::max(1.0, loCas), m_profile.vmo_kts - 5.0));
-            } else if (m_currentSpeedMode == 1) {
-                const double maxM = m_profile.has_mach_limit ? (m_profile.mmo - 0.02) : 0.30;
-                m_speedSpin->setValue(std::clamp(m_profile.typical_cruise_mach, 0.05, std::max(0.10, maxM)));
+            const double nominalTas = m_profile.typical_cruise_mach * atmo.speed_of_sound_kts;
+            double targetTas = nominalTas;
+            if (op.total_speed_window_kts > 15.0) {
+                targetTas = std::clamp(nominalTas, op.stall_tas_kts + 10.0, op.limit_tas_kts - 5.0);
+            } else if (op.total_speed_window_kts > 0.0) {
+                targetTas = 0.5 * (op.stall_tas_kts + op.limit_tas_kts);
             } else {
-                m_speedSpin->setValue(std::clamp(m_profile.typical_cruise_mach * atmo.speed_of_sound_kts, 10.0, 1800.0));
+                targetTas = std::max(20.0, op.limit_tas_kts);
+            }
+
+            const auto targetState = AeroCore::CompressibilityModel::fromTAS(targetTas, curAlt, deltaIsa, recovery);
+            if (m_currentSpeedMode == 0) {
+                m_speedSpin->setValue(std::clamp(targetState.cas_kts, m_speedSpin->minimum(), m_speedSpin->maximum()));
+            } else if (m_currentSpeedMode == 1) {
+                m_speedSpin->setValue(std::clamp(targetState.mach, m_speedSpin->minimum(), m_speedSpin->maximum()));
+            } else {
+                m_speedSpin->setValue(std::clamp(targetState.tas_kts, m_speedSpin->minimum(), m_speedSpin->maximum()));
             }
         }
     }

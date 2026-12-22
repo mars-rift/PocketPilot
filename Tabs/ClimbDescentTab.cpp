@@ -160,6 +160,23 @@ void ClimbDescentTab::resetDefaults(const AeroCore::AircraftProfile& profile)
     setAircraftProfile(profile, true);
 }
 
+void ClimbDescentTab::restoreState(double initialAltFt, double targetAltFt, double verticalSpeedFpm, double gsKts)
+{
+    {
+        QSignalBlocker b1(m_initialAltSpin), b2(m_targetAltSpin), b3(m_verticalSpeedSpin), b4(m_gsSpin);
+        m_initialAltSpin->setValue(std::clamp(initialAltFt, -1500.0, 60000.0));
+        m_targetAltSpin->setValue(std::clamp(targetAltFt, -1500.0, 60000.0));
+        m_verticalSpeedSpin->setValue(std::clamp(verticalSpeedFpm, 100.0, 15000.0));
+        m_gsSpin->setValue(std::clamp(gsKts, 30.0, 2000.0));
+    }
+    recalculate();
+}
+
+double ClimbDescentTab::initialAltFt() const { return m_initialAltSpin ? m_initialAltSpin->value() : 37000.0; }
+double ClimbDescentTab::targetAltFt() const { return m_targetAltSpin ? m_targetAltSpin->value() : 3000.0; }
+double ClimbDescentTab::verticalSpeedFpm() const { return m_verticalSpeedSpin ? m_verticalSpeedSpin->value() : 1800.0; }
+double ClimbDescentTab::groundSpeedKts() const { return m_gsSpin ? m_gsSpin->value() : 380.0; }
+
 AeroCore::ClimbDescentResult ClimbDescentTab::currentResult() const
 {
     return AeroCore::NavigationCore::calculateClimbDescent(

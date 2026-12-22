@@ -5,8 +5,15 @@ namespace AeroCore {
 
 namespace {
 
+double clampValidGeopotentialMeters(double alt_m)
+{
+    if (!std::isfinite(alt_m)) return 0.0;
+    return std::clamp(alt_m, AtmosphereModel::H_MIN_VALID_M, AtmosphereModel::H_MAX_VALID_M);
+}
+
 double isaTemperatureKelvinFromMeters(double alt_m)
 {
+    alt_m = clampValidGeopotentialMeters(alt_m);
     if (alt_m <= AtmosphereModel::H_TROPO_M) {
         return std::max(1.0, AtmosphereModel::T0_K + AtmosphereModel::LAPSE_RATE_K_M * alt_m);
     }
@@ -18,6 +25,7 @@ double isaTemperatureKelvinFromMeters(double alt_m)
 
 double standardPressurePaFromMeters(double alt_m)
 {
+    alt_m = clampValidGeopotentialMeters(alt_m);
     if (alt_m <= AtmosphereModel::H_TROPO_M) {
         const double t_k = isaTemperatureKelvinFromMeters(alt_m);
         const double exponent = -AtmosphereModel::G0 / (AtmosphereModel::LAPSE_RATE_K_M * AtmosphereModel::R_AIR);
@@ -35,6 +43,8 @@ double standardPressurePaFromMeters(double alt_m)
 // Integrates delta_isa / T_ISA(z) dz over a single ICAO layer [z0_m, z1_m] (meters, z0_m <= z1_m).
 double integrateTemperatureErrorLayerM(double z0_m, double z1_m, double delta_isa_k)
 {
+    z0_m = clampValidGeopotentialMeters(z0_m);
+    z1_m = clampValidGeopotentialMeters(z1_m);
     if (z1_m <= z0_m || std::abs(delta_isa_k) < 1e-12) {
         return 0.0;
     }
@@ -77,8 +87,8 @@ AtmosphereState AtmosphereModel::calculate(double altitude_ft, double delta_isa_
     if (!std::isfinite(delta_isa_c)) delta_isa_c = 0.0;
 
     AtmosphereState state;
-    state.altitude_ft = altitude_ft;
-    state.altitude_m = altitude_ft * FT_TO_M;
+    state.altitude_m = clampValidGeopotentialMeters(altitude_ft * FT_TO_M);
+    state.altitude_ft = state.altitude_m * M_TO_FT;
     state.delta_isa_c = delta_isa_c;
 
     state.isa_temp_k = isaTemperatureKelvinFromMeters(state.altitude_m);
@@ -130,6 +140,11 @@ double AtmosphereModel::pressureAltitudeFromPa(double pressure_pa)
 {
     if (!std::isfinite(pressure_pa) || pressure_pa <= 0.0) return 0.0;
 
+    const double p_min_valid = standardPressurePaFromMeters(H_MAX_VALID_M);
+    const double p_max_valid = standardPressurePaFromMeters(H_MIN_VALID_M);
+    if (pressure_pa <= p_min_valid) return H_MAX_VALID_FT;
+    if (pressure_pa >= p_max_valid) return H_MIN_VALID_FT;
+
     double alt_m = 0.0;
     if (pressure_pa >= P_TROPO_PA) {
         const double inv_exp = -(LAPSE_RATE_K_M * R_AIR) / G0;
@@ -140,7 +155,7 @@ double AtmosphereModel::pressureAltitudeFromPa(double pressure_pa)
         const double inv_exp = -(LAPSE_STRATO2_K_M * R_AIR) / G0;
         alt_m = H_STRATO2_M + (T_TROPO_K / LAPSE_STRATO2_K_M) * (std::pow(pressure_pa / P_STRATO2_PA, inv_exp) - 1.0);
     }
-    return alt_m * M_TO_FT;
+    return clampValidGeopotentialMeters(alt_m) * M_TO_FT;
 }
 
 double AtmosphereModel::geopotentialToGeometricFt(double geopotential_ft)
@@ -179,6 +194,10 @@ double AtmosphereModel::calculateDensityAltitude(double pressure_alt_ft, double 
 
     const double rho_tropo = P_TROPO_PA / (R_AIR * T_TROPO_K);
     const double rho_strato2 = P_STRATO2_PA / (R_AIR * T_TROPO_K);
+    const double rho_min_valid = standardPressurePaFromMeters(H_MAX_VALID_M) / (R_AIR * isaTemperatureKelvinFromMeters(H_MAX_VALID_M));
+    const double rho_max_valid = standardPressurePaFromMeters(H_MIN_VALID_M) / (R_AIR * isaTemperatureKelvinFromMeters(H_MIN_VALID_M));
+    if (rho_act <= rho_min_valid) return H_MAX_VALID_FT;
+    if (rho_act >= rho_max_valid) return H_MIN_VALID_FT;
 
     double h_da_m = 0.0;
     if (rho_act >= rho_tropo) {
@@ -196,7 +215,7 @@ double AtmosphereModel::calculateDensityAltitude(double pressure_alt_ft, double 
         h_da_m = H_STRATO2_M + (t_ratio * T_TROPO_K - T_TROPO_K) / LAPSE_STRATO2_K_M;
     }
 
-    return h_da_m * M_TO_FT;
+    return clampValidGeopotentialMeters(h_da_m) * M_TO_FT;
 }
 
 double AtmosphereModel::calculatePressureAltitude(double indicated_alt_ft, double altimeter_inhg)

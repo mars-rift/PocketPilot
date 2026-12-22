@@ -13,6 +13,7 @@
 
 #include "AeroCore/AtmosphereModel.h"
 #include "AeroCore/NavigationCore.h"
+#include "AeroCore/Version.h"
 
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QHBoxLayout>
@@ -27,6 +28,7 @@
 #include <QtGui/QPixmap>
 #include <QtCore/QDateTime>
 #include <QtCore/QEvent>
+#include <QtCore/QScopedValueRollback>
 #include <QtCore/QSettings>
 #include <QtCore/QSignalBlocker>
 #include <algorithm>
@@ -43,9 +45,13 @@ PocketPilot::PocketPilot(QWidget* parent)
 
     setupUI();
     setupStyling();
-    populateProfiles();
-    loadSettings();
-    generateFlightBriefing(false);
+    {
+        QScopedValueRollback<bool> guard(m_suppressLiveBriefing, true);
+        populateProfiles();
+        loadSettings();
+    }
+    updateBriefingHeaderButton();
+    generateFlightBriefing();
 }
 
 PocketPilot::~PocketPilot() = default;
@@ -294,6 +300,11 @@ void PocketPilot::setupStyling()
             background-color: #00b4e6;
             color: #0f141d;
         }
+        QPushButton#primaryActionBtn:disabled {
+            background-color: #16242f;
+            color: #00ffc8;
+            border: 1px solid #1f5c52;
+        }
         QPushButton#subtleHeaderBtn {
             background-color: #18202c;
             color: #9cb2cc;
@@ -446,12 +457,17 @@ void PocketPilot::setupUI()
     connect(infoBtn, &QPushButton::clicked, this, &PocketPilot::onShowDisclaimerDialog);
     headerLayout->addWidget(infoBtn);
 
-    QPushButton* briefingBtn = new QPushButton("Generate Briefing", this);
-    briefingBtn->setObjectName("primaryActionBtn");
-    briefingBtn->setIcon(AviationIcons::themedSvgIcon(":/resources/icons/action_briefing.svg", "#0F141D", "#0F141D"));
-    briefingBtn->setIconSize(QSize(16, 16));
-    connect(briefingBtn, &QPushButton::clicked, this, &PocketPilot::onGenerateFlightBriefing);
-    headerLayout->addWidget(briefingBtn);
+    m_briefingBtnIconNormal = AviationIcons::themedSvgIcon(":/resources/icons/action_briefing.svg", "#0F141D", "#0F141D");
+    m_briefingBtnIconActive = AviationIcons::themedSvgIcon(":/resources/icons/action_briefing.svg", "#00FFC8", "#00FFC8");
+
+    m_briefingBtn = new QPushButton("View Briefing", this);
+    m_briefingBtn->setObjectName("primaryActionBtn");
+    m_briefingBtn->setMinimumWidth(148);
+    m_briefingBtn->setToolTip("Open the live Flight Briefing & Log tab");
+    m_briefingBtn->setIcon(m_briefingBtnIconNormal);
+    m_briefingBtn->setIconSize(QSize(16, 16));
+    connect(m_briefingBtn, &QPushButton::clicked, this, &PocketPilot::onViewFlightBriefing);
+    headerLayout->addWidget(m_briefingBtn);
 
     mainLayout->addLayout(headerLayout);
 
@@ -470,6 +486,16 @@ void PocketPilot::setupUI()
     m_windNavTab->setHighAltTasProvider([this]() {
         return m_highAltTab ? m_highAltTab->lastAirspeedState().tas_kts : 0.0;
     });
+    m_airspeedLabTab->setHighAltStateProvider([this]() {
+        AirspeedLabTab::HighAltSyncState st;
+        if (m_highAltTab) {
+            const auto& aero = m_highAltTab->lastAirspeedState();
+            st.cas_kts = aero.cas_kts;
+            st.alt_ft = m_highAltTab->altitudeFt();
+            st.oat_c = aero.sat_c;
+        }
+        return st;
+    });
     auto windGsProvider = [this]() {
         if (!m_windNavTab) return 0.0;
         const auto nav = m_windNavTab->currentWindResult();
@@ -484,9 +510,21 @@ void PocketPilot::setupUI()
     connect(m_airspeedLabTab, &AirspeedLabTab::probeRecoveryChanged, this, [this](double r) {
         if (m_highAltTab) m_highAltTab->setProbeRecovery(r, false);
     });
-    connect(m_converterLogTab, &ConverterLogTab::refreshBriefingRequested, this, [this]() {
-        generateFlightBriefing(false);
+    connect(m_converterLogTab, &ConverterLogTab::briefingSyncRequested, this, [this]() {
+        generateFlightBriefing();
     });
+
+    auto onBriefingSourceChanged = [this]() {
+        if (m_tabs && m_tabs->currentIndex() == BRIEFING_TAB_INDEX) {
+            generateFlightBriefing();
+        }
+    };
+    connect(m_highAltTab, &HighAltitudeTab::stateChanged, this, onBriefingSourceChanged);
+    connect(m_windNavTab, &WindNavTab::stateChanged, this, onBriefingSourceChanged);
+    connect(m_altimetryTab, &AltimetryTab::stateChanged, this, onBriefingSourceChanged);
+    connect(m_flightPlanTab, &FlightPlanTab::stateChanged, this, onBriefingSourceChanged);
+    connect(m_climbDescentTab, &ClimbDescentTab::stateChanged, this, onBriefingSourceChanged);
+    connect(m_runwayHoldTab, &RunwayHoldTab::stateChanged, this, onBriefingSourceChanged);
 
     // Main Tab Widget
     m_tabs = new QTabWidget(this);
@@ -521,12 +559,14 @@ void PocketPilot::setupUI()
 
     connect(m_tabs, &QTabWidget::currentChanged, this, [this](int index) {
         updateTabIcons();
-        // Auto-refresh Flight Briefing whenever Tab 9 becomes active so the log is never stale
-        if (index == 8) {
-            generateFlightBriefing(false);
+        updateBriefingHeaderButton();
+        // Keep Tab 9's live briefing synced on entry without redundant rebuilds
+        if (index == BRIEFING_TAB_INDEX) {
+            generateFlightBriefing();
         }
     });
     updateTabIcons();
+    updateBriefingHeaderButton();
 
     mainLayout->addWidget(m_tabs, 1);
 
@@ -554,6 +594,18 @@ void PocketPilot::updateTabIcons()
             m_tabs->setTabIcon(i, m_tabIcons[static_cast<size_t>(i)].normal);
         }
     }
+}
+
+void PocketPilot::updateBriefingHeaderButton()
+{
+    if (!m_briefingBtn || !m_tabs) return;
+    const bool onBriefingTab = (m_tabs->currentIndex() == BRIEFING_TAB_INDEX);
+    m_briefingBtn->setEnabled(!onBriefingTab);
+    m_briefingBtn->setText(onBriefingTab ? "Briefing Active" : "View Briefing");
+    m_briefingBtn->setIcon(onBriefingTab ? m_briefingBtnIconActive : m_briefingBtnIconNormal);
+    m_briefingBtn->setToolTip(onBriefingTab
+        ? "Live Flight Briefing is open and updates automatically"
+        : "Open the live Flight Briefing & Log tab");
 }
 
 void PocketPilot::updateAircraftBadge()
@@ -624,35 +676,44 @@ void PocketPilot::onProfileSelected(int index)
     m_activeProfile = m_presets[static_cast<size_t>(index)];
     updateAircraftBadge();
 
-    if (m_highAltTab) m_highAltTab->setAircraftProfile(m_activeProfile);
-    if (m_flightPlanTab) m_flightPlanTab->setAircraftProfile(m_activeProfile, true);
-    if (m_climbDescentTab) m_climbDescentTab->setAircraftProfile(m_activeProfile, true);
+    {
+        QScopedValueRollback<bool> guard(m_suppressLiveBriefing, true);
+        if (m_highAltTab) m_highAltTab->setAircraftProfile(m_activeProfile);
+        if (m_flightPlanTab) m_flightPlanTab->setAircraftProfile(m_activeProfile, true);
+        if (m_climbDescentTab) m_climbDescentTab->setAircraftProfile(m_activeProfile, true);
+    }
 
-    if (m_tabs && m_tabs->currentIndex() == 8) {
-        generateFlightBriefing(false);
+    if (m_tabs && m_tabs->currentIndex() == BRIEFING_TAB_INDEX) {
+        generateFlightBriefing();
     }
 }
 
 void PocketPilot::onResetDefaults()
 {
-    if (m_highAltTab) m_highAltTab->resetDefaults(m_activeProfile);
-    if (m_windNavTab) m_windNavTab->resetDefaults();
-    if (m_altimetryTab) m_altimetryTab->resetDefaults();
-    if (m_airspeedLabTab) m_airspeedLabTab->resetDefaults();
-    if (m_flightPlanTab) m_flightPlanTab->resetDefaults(m_activeProfile);
-    if (m_climbDescentTab) m_climbDescentTab->resetDefaults(m_activeProfile);
-    if (m_e6bWheelTab) m_e6bWheelTab->resetDefaults();
-    if (m_runwayHoldTab) m_runwayHoldTab->resetDefaults();
-    if (m_converterLogTab) m_converterLogTab->resetDefaults();
-    generateFlightBriefing(false);
+    {
+        QScopedValueRollback<bool> guard(m_suppressLiveBriefing, true);
+        if (m_highAltTab) m_highAltTab->resetDefaults(m_activeProfile);
+        if (m_windNavTab) m_windNavTab->resetDefaults();
+        if (m_altimetryTab) m_altimetryTab->resetDefaults();
+        if (m_airspeedLabTab) m_airspeedLabTab->resetDefaults();
+        if (m_flightPlanTab) m_flightPlanTab->resetDefaults(m_activeProfile);
+        if (m_climbDescentTab) m_climbDescentTab->resetDefaults(m_activeProfile);
+        if (m_e6bWheelTab) m_e6bWheelTab->resetDefaults();
+        if (m_runwayHoldTab) m_runwayHoldTab->resetDefaults();
+        if (m_converterLogTab) m_converterLogTab->resetDefaults();
+    }
+    generateFlightBriefing();
 }
 
 void PocketPilot::onShowDisclaimerDialog()
 {
+    const QString ver = QCoreApplication::applicationVersion().isEmpty()
+        ? QStringLiteral(POCKETPILOT_VERSION_STR)
+        : QCoreApplication::applicationVersion();
     QMessageBox::information(
         this,
         "PocketPilot — Operational Reference Notice",
-        "<b>PocketPilot v2.5.0</b><br/><br/>"
+        QString("<b>PocketPilot v%1</b><br/><br/>").arg(ver.toHtmlEscaped()) +
         "PocketPilot is an engineering, training, and flight-planning reference workbench. "
         "It is <b>not certified by the FAA, EASA, or any aviation authority</b> for primary flight navigation or operational dispatch.<br/><br/>"
         "<b>Modeling Assumptions:</b>"
@@ -662,16 +723,25 @@ void PocketPilot::onShowDisclaimerDialog()
         "<li>Aircraft profile stall speeds, fuel burn, and ceilings represent nominal mid-cruise weights (actual aircraft limits vary with gross weight, CG, and configuration).</li>"
         "<li>High-altitude buffet margin models transonic C<sub>L,max</sub>(M) degradation at the selected load factor (default 1.3g).</li>"
         "</ul>"
-        "Always verify operational performance against the aircraft's approved AFM, POH, or FCOM.");
+        "Always verify operational performance against the aircraft's approved AFM, POH, or FCOM.<br/><br/>"
+        "Licensed under the <b>GNU General Public License v3.0 (GPL-3.0)</b>. Provided without warranty of any kind.");
 }
 
-void PocketPilot::onGenerateFlightBriefing()
+void PocketPilot::onViewFlightBriefing()
 {
-    generateFlightBriefing(true);
+    if (m_tabs && m_tabs->currentIndex() != BRIEFING_TAB_INDEX) {
+        // Switching to Tab 9 triggers currentChanged -> generateFlightBriefing() exactly once
+        m_tabs->setCurrentIndex(BRIEFING_TAB_INDEX);
+    } else {
+        generateFlightBriefing();
+    }
 }
 
-void PocketPilot::generateFlightBriefing(bool switchToTab)
+void PocketPilot::generateFlightBriefing()
 {
+    if (m_suppressLiveBriefing) {
+        return;
+    }
     if (!m_highAltTab || !m_windNavTab || !m_altimetryTab || !m_flightPlanTab || !m_climbDescentTab || !m_runwayHoldTab || !m_converterLogTab) {
         return;
     }
@@ -716,12 +786,14 @@ void PocketPilot::generateFlightBriefing(bool switchToTab)
     else if (opState.is_overspeed) envStatus = "<span style='color:#ff4444;'>OVERSPEED</span>";
     else if (opState.is_coffin_corner_warning) envStatus = "<span style='color:#ffaa00;'>COFFIN CORNER CAUTION</span>";
 
+    const QDateTime nowUtc = QDateTime::currentDateTimeUtc();
+
     QString html;
     html += "<h2 style='color: #00d2ff;'>✈ POCKETPILOT FLIGHT BRIEFING</h2>";
-    html += QString("<p><b>Generated:</b> %1 UTC | <b>Aircraft:</b> %2 (%3)</p>")
-        .arg(QDateTime::currentDateTimeUtc().toString("yyyy-MM-dd HH:mm"))
-        .arg(QString::fromStdString(m_activeProfile.name))
-        .arg(QString::fromStdString(m_activeProfile.category));
+    html += QString("<p><b>Live Updated:</b> %1 UTC | <b>Aircraft:</b> %2 (%3)</p>")
+        .arg(nowUtc.toString("yyyy-MM-dd HH:mm:ss"))
+        .arg(QString::fromStdString(m_activeProfile.name).toHtmlEscaped())
+        .arg(QString::fromStdString(m_activeProfile.category).toHtmlEscaped());
     html += "<hr style='border: 1px solid #283344;'/>";
 
     html += "<h3 style='color: #00ffc8;'>1. Atmospheric &amp; High-Altitude State</h3><ul>";
@@ -843,15 +915,17 @@ void PocketPilot::generateFlightBriefing(bool switchToTab)
     html += "<hr style='border: 1px solid #283344;'/>";
     html += "<p style='color: #7d90a8; font-size: 8.5pt;'><i>Reference &amp; training computation only — not certified for primary flight navigation. Verify all limits and performance against approved AFM/POH/FCOM documentation.</i></p>";
 
-    m_converterLogTab->setBriefingHtml(html);
-    if (switchToTab && m_tabs) {
-        m_tabs->setCurrentIndex(8);
-    }
+    m_converterLogTab->setBriefingHtml(html, nowUtc);
 }
 
 void PocketPilot::loadSettings()
 {
     QSettings settings;
+
+    if (settings.contains("window/geometry")) {
+        restoreGeometry(settings.value("window/geometry").toByteArray());
+    }
+
     if (!settings.contains("profileIndex")) {
         return;
     }
@@ -864,19 +938,29 @@ void PocketPilot::loadSettings()
     m_activeProfile = m_presets[static_cast<size_t>(profileIdx)];
     updateAircraftBadge();
 
+    const double savedRecovery = settings.value("highAlt/probeRecovery", 0.98).toDouble();
+
     if (m_highAltTab) {
         m_highAltTab->setAircraftProfile(m_activeProfile);
-        const double recovery = settings.value("highAlt/probeRecovery", 0.98).toDouble();
         m_highAltTab->restoreState(
             settings.value("highAlt/altitudeFt", m_activeProfile.typical_cruise_alt_ft).toDouble(),
             settings.value("highAlt/speedMode", 0).toInt(),
             settings.value("highAlt/speedVal", 280.0).toDouble(),
             settings.value("highAlt/deltaIsa", 0.0).toDouble(),
-            recovery,
+            savedRecovery,
             settings.value("highAlt/loadFactorG", AeroCore::FlightEnvelope::DEFAULT_LOAD_FACTOR_G).toDouble(),
             settings.value("highAlt/showTextbookOverlay", false).toBool());
-        if (m_airspeedLabTab) {
-            m_airspeedLabTab->setProbeRecovery(recovery, false);
+    }
+
+    if (m_airspeedLabTab) {
+        if (settings.contains("airspeedLab/cas")) {
+            m_airspeedLabTab->restoreState(
+                settings.value("airspeedLab/cas", 280.0).toDouble(),
+                settings.value("airspeedLab/altitudeFt", 35000.0).toDouble(),
+                settings.value("airspeedLab/oatC", -54.3).toDouble(),
+                savedRecovery);
+        } else {
+            m_airspeedLabTab->setProbeRecovery(savedRecovery, false);
         }
     }
 
@@ -888,6 +972,18 @@ void PocketPilot::loadSettings()
             settings.value("wind/speed", 30.0).toDouble(),
             settings.value("wind/magVar", 0.0).toDouble(),
             settings.value("wind/useDev", true).toBool());
+        if (settings.contains("wind/invCourse")) {
+            m_windNavTab->restoreSecondaryState(
+                settings.value("wind/invCourse", 90.0).toDouble(),
+                settings.value("wind/invHeading", 82.0).toDouble(),
+                settings.value("wind/invTas", 150.0).toDouble(),
+                settings.value("wind/invGs", 127.0).toDouble(),
+                settings.value("wind/ocDistFlown", 30.0).toDouble(),
+                settings.value("wind/ocDistOff", 3.0).toDouble(),
+                settings.value("wind/ocDistRem", 120.0).toDouble(),
+                settings.value("wind/ocCurHeading", 90.0).toDouble(),
+                settings.value("wind/ocIsRight", true).toBool());
+        }
     }
 
     if (m_altimetryTab) {
@@ -910,7 +1006,34 @@ void PocketPilot::loadSettings()
     }
 
     if (m_climbDescentTab) {
-        m_climbDescentTab->setAircraftProfile(m_activeProfile, true);
+        if (settings.contains("climbDescent/initialAlt")) {
+            m_climbDescentTab->restoreState(
+                settings.value("climbDescent/initialAlt", m_activeProfile.typical_cruise_alt_ft).toDouble(),
+                settings.value("climbDescent/targetAlt", 3000.0).toDouble(),
+                settings.value("climbDescent/verticalSpeed", m_activeProfile.descent_rate_fpm).toDouble(),
+                settings.value("climbDescent/gsKts", 380.0).toDouble());
+        } else {
+            m_climbDescentTab->setAircraftProfile(m_activeProfile, true);
+        }
+    }
+
+    if (m_e6bWheelTab && settings.contains("e6b/rate")) {
+        m_e6bWheelTab->restoreState(
+            settings.value("e6b/rate", 150.0).toDouble(),
+            settings.value("e6b/hairlineOuter", 15.0).toDouble());
+    }
+
+    if (m_runwayHoldTab && settings.contains("runwayHold/runwayNumber")) {
+        m_runwayHoldTab->restoreState(
+            settings.value("runwayHold/runwayNumber", 27).toInt(),
+            settings.value("runwayHold/runwayMagHdg", 270.0).toDouble(),
+            settings.value("runwayHold/windDir", 300.0).toDouble(),
+            settings.value("runwayHold/windSpeed", 18.0).toDouble(),
+            settings.value("runwayHold/windGust", 24.0).toDouble(),
+            settings.value("runwayHold/maxXwLimit", 20.0).toDouble(),
+            settings.value("runwayHold/holdInbound", 180.0).toDouble(),
+            settings.value("runwayHold/holdStandardRight", true).toBool(),
+            settings.value("runwayHold/holdAcHeading", 360.0).toDouble());
     }
 
     const int savedTab = settings.value("activeTab", 0).toInt();
@@ -922,6 +1045,7 @@ void PocketPilot::loadSettings()
 void PocketPilot::saveSettings() const
 {
     QSettings settings;
+    settings.setValue("window/geometry", saveGeometry());
     if (m_profileCombo) settings.setValue("profileIndex", m_profileCombo->currentIndex());
     if (m_tabs) settings.setValue("activeTab", m_tabs->currentIndex());
 
@@ -935,6 +1059,12 @@ void PocketPilot::saveSettings() const
         settings.setValue("highAlt/showTextbookOverlay", m_highAltTab->showTextbookOverlay());
     }
 
+    if (m_airspeedLabTab) {
+        settings.setValue("airspeedLab/cas", m_airspeedLabTab->casKts());
+        settings.setValue("airspeedLab/altitudeFt", m_airspeedLabTab->altitudeFt());
+        settings.setValue("airspeedLab/oatC", m_airspeedLabTab->oatC());
+    }
+
     if (m_windNavTab) {
         settings.setValue("wind/trueCourse", m_windNavTab->trueCourseDeg());
         settings.setValue("wind/tas", m_windNavTab->tasKts());
@@ -942,6 +1072,16 @@ void PocketPilot::saveSettings() const
         settings.setValue("wind/speed", m_windNavTab->windSpeedKts());
         settings.setValue("wind/magVar", m_windNavTab->magVarDeg());
         settings.setValue("wind/useDev", m_windNavTab->useDeviationCard());
+
+        settings.setValue("wind/invCourse", m_windNavTab->invCourseDeg());
+        settings.setValue("wind/invHeading", m_windNavTab->invHeadingDeg());
+        settings.setValue("wind/invTas", m_windNavTab->invTasKts());
+        settings.setValue("wind/invGs", m_windNavTab->invGsKts());
+        settings.setValue("wind/ocDistFlown", m_windNavTab->ocDistFlownNm());
+        settings.setValue("wind/ocDistOff", m_windNavTab->ocDistOffNm());
+        settings.setValue("wind/ocDistRem", m_windNavTab->ocDistRemNm());
+        settings.setValue("wind/ocCurHeading", m_windNavTab->ocCurrentHeadingDeg());
+        settings.setValue("wind/ocIsRight", m_windNavTab->ocIsRightOfCourse());
     }
 
     if (m_altimetryTab) {
@@ -958,5 +1098,29 @@ void PocketPilot::saveSettings() const
         settings.setValue("flightPlan/fuelOnboard", m_flightPlanTab->fuelOnboard());
         settings.setValue("flightPlan/reserveIdx", m_flightPlanTab->reserveComboIndex());
         settings.setValue("flightPlan/reserveMin", m_flightPlanTab->reserveMinutes());
+    }
+
+    if (m_climbDescentTab) {
+        settings.setValue("climbDescent/initialAlt", m_climbDescentTab->initialAltFt());
+        settings.setValue("climbDescent/targetAlt", m_climbDescentTab->targetAltFt());
+        settings.setValue("climbDescent/verticalSpeed", m_climbDescentTab->verticalSpeedFpm());
+        settings.setValue("climbDescent/gsKts", m_climbDescentTab->groundSpeedKts());
+    }
+
+    if (m_e6bWheelTab) {
+        settings.setValue("e6b/rate", m_e6bWheelTab->speedRate());
+        settings.setValue("e6b/hairlineOuter", m_e6bWheelTab->hairlineOuterValue());
+    }
+
+    if (m_runwayHoldTab) {
+        settings.setValue("runwayHold/runwayNumber", m_runwayHoldTab->runwayNumber());
+        settings.setValue("runwayHold/runwayMagHdg", m_runwayHoldTab->runwayMagHeadingDeg());
+        settings.setValue("runwayHold/windDir", m_runwayHoldTab->windDirDeg());
+        settings.setValue("runwayHold/windSpeed", m_runwayHoldTab->windSpeedKts());
+        settings.setValue("runwayHold/windGust", m_runwayHoldTab->windGustKts());
+        settings.setValue("runwayHold/maxXwLimit", m_runwayHoldTab->maxCrosswindLimit());
+        settings.setValue("runwayHold/holdInbound", m_runwayHoldTab->holdInboundCourseDeg());
+        settings.setValue("runwayHold/holdStandardRight", m_runwayHoldTab->holdIsStandardRight());
+        settings.setValue("runwayHold/holdAcHeading", m_runwayHoldTab->holdAircraftHeadingDeg());
     }
 }

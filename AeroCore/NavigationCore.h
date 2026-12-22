@@ -135,10 +135,12 @@ struct OffCourseCorrectionResult {
     double exact_track_error_deg = 0.0;        // Exact trig asin(dist_off / dist_flown)
     double exact_closing_angle_deg = 0.0;      // Exact trig atan2(dist_off, dist_remaining)
     double exact_total_correction_deg = 0.0;   // Exact trig TE + CA
-    double corrected_heading_deg = 0.0;        // Corrected heading to fly directly to waypoint
-    bool small_angle_warning = false;          // True if off/flown > 0.25 or off/rem > 0.25
+    double corrected_heading_deg = 0.0;        // 1-in-60 corrected heading (when rule_1in60_valid; otherwise exact_corrected_heading_deg)
+    double exact_corrected_heading_deg = 0.0;  // Exact trigonometric corrected heading to fly directly to waypoint
+    bool small_angle_warning = false;          // True if off/flown > 0.25 or off/rem > 0.25 (or !rule_1in60_valid)
+    bool rule_1in60_valid = false;             // False when linear 1-in-60 breaks down (CA >= 90° or Total >= 180°)
     std::string warning_message;
-    bool valid = false;
+    bool valid = false;                        // Strictly geometric feasibility (finite, flown > 0, rem > 0, 0 <= off <= flown)
 };
 
 class NavigationCore {

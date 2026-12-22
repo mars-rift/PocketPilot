@@ -1,10 +1,13 @@
 #include <winver.h>
+#include "AeroCore/Version.h"
+
+#pragma code_page(65001)
 
 IDI_ICON1 ICON DISCARDABLE "resources/app_icon.ico"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 2,5,0,0
- PRODUCTVERSION 2,5,0,0
+ FILEVERSION POCKETPILOT_VERSION_MAJOR,POCKETPILOT_VERSION_MINOR,POCKETPILOT_VERSION_PATCH,POCKETPILOT_VERSION_TWEAK
+ PRODUCTVERSION POCKETPILOT_VERSION_MAJOR,POCKETPILOT_VERSION_MINOR,POCKETPILOT_VERSION_PATCH,POCKETPILOT_VERSION_TWEAK
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -21,12 +24,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "PocketPilot"
             VALUE "FileDescription",  "PocketPilot — E6-B Aviation & High-Altitude Aerodynamics Workbench"
-            VALUE "FileVersion",      "2.5.0.0"
+            VALUE "FileVersion",      POCKETPILOT_FILE_VERSION_STR
             VALUE "InternalName",     "PocketPilot"
             VALUE "LegalCopyright",   "Copyright (c) PocketPilot Contributors"
             VALUE "OriginalFilename", "PocketPilot.exe"
             VALUE "ProductName",      "PocketPilot"
-            VALUE "ProductVersion",   "2.5.0.0"
+            VALUE "ProductVersion",   POCKETPILOT_FILE_VERSION_STR
         END
     END
     BLOCK "VarFileInfo"

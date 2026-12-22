@@ -273,6 +273,28 @@ void WindTriangleWidget::drawAircraftSymbol(QPainter& p, const QPointF& center, 
     p.restore();
 }
 
+void WindTriangleWidget::drawBottomLegend(QPainter& p, const QRect& widgetRect)
+{
+    p.save();
+    const int legWidth = std::min(widgetRect.width() - 20, 390);
+    const QRectF legRect((widgetRect.width() - legWidth) / 2.0, widgetRect.height() - 28, legWidth, 22);
+    p.setPen(QPen(QColor(40, 52, 70, 180), 1.0));
+    p.setBrush(QColor(12, 16, 24, 225));
+    p.drawRoundedRect(legRect, 4, 4);
+
+    p.setFont(QFont("Segoe UI", 7, QFont::Bold));
+    const double segW = legWidth / 4.0;
+    p.setPen(QColor(255, 64, 160));
+    p.drawText(QRectF(legRect.left(), legRect.top(), segW, 22), Qt::AlignCenter, "■ HDG/TAS");
+    p.setPen(QColor(0, 220, 255));
+    p.drawText(QRectF(legRect.left() + segW, legRect.top(), segW, 22), Qt::AlignCenter, "■ TRK/GS");
+    p.setPen(QColor(255, 180, 0));
+    p.drawText(QRectF(legRect.left() + 2 * segW, legRect.top(), segW, 22), Qt::AlignCenter, "■ WIND");
+    p.setPen(QColor(135, 155, 180));
+    p.drawText(QRectF(legRect.left() + 3 * segW, legRect.top(), segW, 22), Qt::AlignCenter, "Drag: TC | ⇧: Wnd");
+    p.restore();
+}
+
 void WindTriangleWidget::drawHUDOverlays(QPainter& p, const QRect& widgetRect)
 {
     p.save();
@@ -315,25 +337,8 @@ void WindTriangleWidget::drawHUDOverlays(QPainter& p, const QRect& widgetRect)
     p.setPen(QColor(255, 180, 0));
     p.drawText(windCompRect, Qt::AlignCenter, windCompStr);
 
-    // Bottom Legend & Interaction Hint Pill
-    const int legWidth = std::min(widgetRect.width() - 20, 390);
-    const QRectF legRect((widgetRect.width() - legWidth) / 2.0, widgetRect.height() - 28, legWidth, 22);
-    p.setPen(QPen(QColor(40, 52, 70, 180), 1.0));
-    p.setBrush(QColor(12, 16, 24, 225));
-    p.drawRoundedRect(legRect, 4, 4);
-
-    p.setFont(QFont("Segoe UI", 7, QFont::Bold));
-    const double segW = legWidth / 4.0;
-    p.setPen(QColor(255, 64, 160));
-    p.drawText(QRectF(legRect.left(), legRect.top(), segW, 22), Qt::AlignCenter, "■ HDG/TAS");
-    p.setPen(QColor(0, 220, 255));
-    p.drawText(QRectF(legRect.left() + segW, legRect.top(), segW, 22), Qt::AlignCenter, "■ TRK/GS");
-    p.setPen(QColor(255, 180, 0));
-    p.drawText(QRectF(legRect.left() + 2 * segW, legRect.top(), segW, 22), Qt::AlignCenter, "■ WIND");
-    p.setPen(QColor(135, 155, 180));
-    p.drawText(QRectF(legRect.left() + 3 * segW, legRect.top(), segW, 22), Qt::AlignCenter, "Drag: TC | ⇧: Wnd");
-
     p.restore();
+    drawBottomLegend(p, widgetRect);
 }
 
 void WindTriangleWidget::paintEvent(QPaintEvent * /*event*/)
@@ -360,6 +365,7 @@ void WindTriangleWidget::paintEvent(QPaintEvent * /*event*/)
         p.drawRoundedRect(errRect, 6, 6);
         p.setPen(QColor(255, 95, 95));
         p.drawText(errRect, Qt::AlignCenter | Qt::TextWordWrap, err);
+        drawBottomLegend(p, rect());
         return;
     }
 
