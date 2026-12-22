@@ -1,4 +1,5 @@
 # PocketPilot
+[![Release Windows x64](https://github.com/mars-rift/PocketPilot/actions/workflows/release.yml/badge.svg)](https://github.com/mars-rift/PocketPilot/actions/workflows/release.yml) [![AeroCore Headless CI](https://github.com/mars-rift/PocketPilot/actions/workflows/ci.yml/badge.svg)](https://github.com/mars-rift/PocketPilot/actions/workflows/ci.yml) 
 
 **PocketPilot** (v2.5.0) is a C++17 / Qt 6 desktop flight computer and high-altitude aerodynamics workbench for Windows (x64). It decouples a standalone, UI-independent physics and navigation library (**AeroCore**) from modular Qt tab controllers (**Tabs**) and custom interactive avionics widgets (**Widgets**) to model ICAO standard and non-standard atmospheres, compressible transonic/supersonic airspeed relationships, realistic transonic buffet flight envelopes, wind triangles, holding pattern entries, and a circular E6-B slide rule.
 
