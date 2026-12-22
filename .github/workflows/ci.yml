@@ -13,10 +13,10 @@ jobs:
       matrix:
         config: [ Debug, Release ]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Configure CMake (Headless AeroCore + Tests)
-        run: cmake -S . -B build -DPOCKETPILOT_BUILD_GUI=OFF -DPOCKETPILOT_BUILD_TESTS=ON
+        run: cmake -S . -B build -A x64 -DPOCKETPILOT_BUILD_GUI=OFF -DPOCKETPILOT_BUILD_TESTS=ON
 
       - name: Build (${{ matrix.config }})
         run: cmake --build build --config ${{ matrix.config }}

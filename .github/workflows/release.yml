@@ -22,7 +22,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Resolve release version
         id: version
@@ -42,11 +42,6 @@ jobs:
           "tag=$tag" >> $env:GITHUB_OUTPUT
           Write-Host "Release version: $ver (tag: $tag)"
 
-      - name: Set up MSVC x64 developer environment
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
-
       - name: Install Qt 6.11.1 (win64_msvc2022_64 + qtsvg)
         uses: jurplel/install-qt-action@v4
         with:
@@ -56,7 +51,7 @@ jobs:
           modules: 'qtsvg'
           cache: true
 
-      - name: Configure CMake (Release — AeroCore, Tests, Qt 6 GUI)
+      - name: Configure CMake (AeroCore, Tests, Qt 6 GUI)
         shell: pwsh
         run: |
           $qtPrefix = $env:QT_ROOT_DIR
@@ -64,9 +59,7 @@ jobs:
             throw "Qt root directory environment variable (QT_ROOT_DIR) was not set."
           }
           Write-Host "Using Qt prefix: $qtPrefix"
-          cmake -S . -B build -G Ninja `
-            -DCMAKE_BUILD_TYPE=Release `
-            -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded `
+          cmake -S . -B build -A x64 `
             -DCMAKE_PREFIX_PATH="$qtPrefix" `
             -DPOCKETPILOT_BUILD_GUI=ON `
             -DPOCKETPILOT_BUILD_TESTS=ON
@@ -75,7 +68,7 @@ jobs:
         run: cmake --build build --config Release
 
       - name: Run headless AeroCore verification tests (CTest)
-        run: ctest --test-dir build --output-on-failure -V
+        run: ctest --test-dir build -C Release --output-on-failure -V
 
       - name: Stage portable bundle with windeployqt
         shell: pwsh
@@ -86,7 +79,7 @@ jobs:
           $portableDir = Join-Path $PWD "dist\PocketPilot-v$ver-win64-portable"
 
           New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
-          Copy-Item "build\PocketPilot.exe" -Destination $portableDir -Force
+          Copy-Item "build\Release\PocketPilot.exe" -Destination $portableDir -Force
 
           & $windeployqt --release --compiler-runtime --no-translations --no-opengl-sw "$portableDir\PocketPilot.exe"
           if ($LASTEXITCODE -ne 0) {
@@ -95,17 +88,27 @@ jobs:
 
           # Ensure self-contained MSVC CRT DLLs are bundled instead of a standalone vc_redist installer
           $redistExe = Get-ChildItem -Path $portableDir -Filter "vc_redist*.exe" -ErrorAction SilentlyContinue
-          if ($redistExe) {
+          if ($redistExe -or -not (Test-Path (Join-Path $portableDir "vcruntime140.dll"))) {
             $crtDlls = $null
-            if ($env:VCToolsRedistDir) {
-              $crtDir = Get-ChildItem -Path (Join-Path $env:VCToolsRedistDir "x64") -Directory -Filter "Microsoft.VC*.CRT" -ErrorAction SilentlyContinue | Select-Object -First 1
-              if ($crtDir) {
-                $crtDlls = Get-ChildItem -Path $crtDir.FullName -Filter "*.dll" -ErrorAction SilentlyContinue
+            $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+            if (Test-Path $vswhere) {
+              $vsPath = & $vswhere -latest -products * -property installationPath
+              if ($vsPath) {
+                $redistRoot = Join-Path $vsPath "VC\Redist\MSVC"
+                $crtDir = Get-ChildItem -Path $redistRoot -Directory -ErrorAction SilentlyContinue |
+                  Sort-Object Name -Descending |
+                  ForEach-Object {
+                    Get-ChildItem -Path (Join-Path $_.FullName "x64") -Directory -Filter "Microsoft.VC*.CRT" -ErrorAction SilentlyContinue
+                  } |
+                  Select-Object -First 1
+                if ($crtDir) {
+                  $crtDlls = Get-ChildItem -Path $crtDir.FullName -Filter "*.dll" -ErrorAction SilentlyContinue
+                }
               }
             }
             if ($crtDlls) {
               Copy-Item $crtDlls.FullName -Destination $portableDir -Force
-              Remove-Item $redistExe.FullName -Force
+              if ($redistExe) { Remove-Item $redistExe.FullName -Force }
             }
           }
 
@@ -226,7 +229,7 @@ jobs:
           Get-Content (Join-Path $distDir "SHA256SUMS.txt")
 
       - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: PocketPilot-v${{ steps.version.outputs.version }}-win64
           path: |
@@ -237,7 +240,7 @@ jobs:
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           name: PocketPilot v${{ steps.version.outputs.version }}
