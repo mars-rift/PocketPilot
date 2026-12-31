@@ -2,9 +2,12 @@
 
 #include <QtGui/QPainter>
 #include <QtGui/QPainterPath>
+#include <QtWidgets/QAbstractSpinBox>
 #include <QtWidgets/QProxyStyle>
+#include <QtWidgets/QStyleFactory>
 #include <QtWidgets/QStyleOption>
 #include <QtWidgets/QWidget>
+#include <algorithm>
 
 namespace {
 
@@ -12,6 +15,38 @@ class AviationProxyStyle final : public QProxyStyle
 {
 public:
     using QProxyStyle::QProxyStyle;
+
+    QRect subControlRect(ComplexControl cc,
+                         const QStyleOptionComplex* opt,
+                         SubControl sc,
+                         const QWidget* widget = nullptr) const override
+    {
+        if (cc == CC_SpinBox && opt) {
+            const auto* sb = qstyleoption_cast<const QStyleOptionSpinBox*>(opt);
+            if (sb && sb->buttonSymbols != QAbstractSpinBox::NoButtons) {
+                const QRect r = opt->rect;
+                const int btnW = std::min(20, std::max(1, r.width() / 3));
+                const int halfH = r.height() / 2;
+                const int btnX = std::max(r.left() + 1, r.right() - btnW);
+                switch (sc) {
+                case SC_SpinBoxUp:
+                    return QRect(btnX, r.top() + 1, btnW, std::max(1, halfH - 1));
+                case SC_SpinBoxDown:
+                    return QRect(btnX, r.top() + halfH, btnW, std::max(1, r.height() - halfH - 1));
+                case SC_SpinBoxEditField: {
+                    const int left = r.left() + 2;
+                    const int right = btnX - 2;
+                    return QRect(left, r.top() + 2, std::max(1, right - left), std::max(1, r.height() - 4));
+                }
+                case SC_SpinBoxFrame:
+                    return r;
+                default:
+                    break;
+                }
+            }
+        }
+        return QProxyStyle::subControlRect(cc, opt, sc, widget);
+    }
 
     void drawPrimitive(PrimitiveElement element,
                        const QStyleOption* option,
@@ -333,7 +368,7 @@ std::vector<ThemePalette> createThemes()
         p.runwayStroke = QStringLiteral("#7A3548");
         p.runwayMarking = QStringLiteral("#FFE8EC");
         p.aircraftFill = QStringLiteral("#FFF0F3");
-        p.hairlineCursor = QStringLiteral("#FF8C38");
+        p.hairlineCursor = QStringLiteral("#FF1E42");
 
         themes.push_back(p);
     }
@@ -419,7 +454,7 @@ std::vector<ThemePalette> createThemes()
         p.runwayStroke = QStringLiteral("#6583B0");
         p.runwayMarking = QStringLiteral("#F2F7FF");
         p.aircraftFill = QStringLiteral("#F0F6FF");
-        p.hairlineCursor = QStringLiteral("#FF9E5E");
+        p.hairlineCursor = QStringLiteral("#56C8FF");
 
         themes.push_back(p);
     }
@@ -592,7 +627,7 @@ QString ThemeManager::roleColorHex(const ThemePalette& pal, CardRole role)
 
 QStyle* ThemeManager::createApplicationStyle()
 {
-    return new AviationProxyStyle();
+    return new AviationProxyStyle(QStyleFactory::create(QStringLiteral("Fusion")));
 }
 
 QString ThemeManager::buildStyleSheet(const ThemePalette& pal)

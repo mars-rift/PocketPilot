@@ -334,7 +334,8 @@ void testFlightEnvelope()
     // Single-source semantic version header sanity
     static_assert(POCKETPILOT_VERSION_MAJOR == 2, "Expected major version 2");
     static_assert(POCKETPILOT_VERSION_MINOR == 7, "Expected minor version 7");
-    PP_VERIFY_EQ(std::string(POCKETPILOT_VERSION_STR), std::string("2.7.0"));
+    static_assert(POCKETPILOT_VERSION_PATCH == 1, "Expected patch version 1");
+    PP_VERIFY_EQ(std::string(POCKETPILOT_VERSION_STR), std::string("2.7.1"));
 
     // Boeing 737-800: realistic 1.3g Coffin Corner (~FL433) vs 1.0g (~FL488)
     const auto& b737 = presets[3];

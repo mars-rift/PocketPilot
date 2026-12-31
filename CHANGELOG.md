@@ -4,6 +4,12 @@ All notable changes to **PocketPilot** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.1] - 2026-12-30
+
+### Fixed
+- **Spinbox Up-Arrow Hit-Test Bug on Windows 11**: Switched `ThemeManager::createApplicationStyle()` to wrap `Fusion` instead of the default `QWindows11Style` (which uses side-by-side spinbox buttons that allowed `QStyleSheetStyle`'s `QLineEdit` to overlap `SC_SpinBoxUp`), and added an explicit `AviationProxyStyle::subControlRect(CC_SpinBox, ...)` override providing clean, non-overlapping vertically stacked up/down buttons across all tabs.
+- **E6-B Wheel Outer Ring & Hairline Cursor Theming**: Aligned `hairlineCursor` to `pal.primary` on **Dark Red Tech Neon** (`#FF1E42`) and **Blue Sky & Dusk** (`#56C8FF`), blended the outer stator disk gradient and minor ticks with `pal.primary`, stroked the outer bezel in `pal.primary`, and updated the outer unit index marks (`NAUT` / `STAT` / `KM`) and bottom readout bar so all five themes are cohesive.
+
 ## [2.7.0] - 2026-12-30
 
 ### Added

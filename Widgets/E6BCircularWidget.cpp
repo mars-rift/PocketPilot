@@ -158,13 +158,28 @@ void E6BCircularWidget::paintEvent(QPaintEvent * /*event*/)
     const double innerRadius = outerRadius * 0.74;
     const QPointF center(width() / 2.0, availH / 2.0);
 
-    // Outer Stator Disk
+    auto blendColor = [](const QColor& a, const QColor& b, double t) {
+        return QColor(
+            static_cast<int>(std::round(a.red()   + (b.red()   - a.red())   * t)),
+            static_cast<int>(std::round(a.green() + (b.green() - a.green()) * t)),
+            static_cast<int>(std::round(a.blue()  + (b.blue()  - a.blue())  * t)));
+    };
+
+    const QColor priCol = ThemePalette::color(pal.primary);
+    const QColor outerBase = ThemePalette::color(pal.plotCanvasBg);
+    const QColor outerEdge = ThemePalette::color(pal.plotInnerGradEdge);
+    const bool isMono = (pal.id == ThemeId::BlackAndWhite);
+    const double tintInner = isMono ? 0.04 : 0.14;
+    const double tintBand  = isMono ? 0.08 : 0.22;
+
+    // Outer Stator Disk (theme-tinted outer band + crisp primary bezel)
     QRadialGradient outerGrad(center, outerRadius);
-    outerGrad.setColorAt(0.0, ThemePalette::color(pal.groupBg));
-    outerGrad.setColorAt(0.85, ThemePalette::color(pal.plotCanvasBg));
-    outerGrad.setColorAt(1.0, ThemePalette::color(pal.plotInnerGradEdge));
+    outerGrad.setColorAt(0.0, outerBase);
+    outerGrad.setColorAt(0.74, blendColor(outerBase, priCol, tintInner));
+    outerGrad.setColorAt(0.92, blendColor(outerEdge, priCol, tintBand));
+    outerGrad.setColorAt(1.0, blendColor(outerEdge, priCol, tintInner));
     p.setBrush(outerGrad);
-    p.setPen(QPen(ThemePalette::color(pal.inputBorder), 2));
+    p.setPen(QPen(ThemePalette::color(pal.primary, 215), 2.2));
     p.drawEllipse(center, outerRadius, outerRadius);
 
     // Outer Scale Ticks & Numbers (10..95 without duplicate 100)
@@ -189,8 +204,10 @@ void E6BCircularWidget::paintEvent(QPaintEvent * /*event*/)
                    Qt::AlignCenter, txt);
     }
 
-    // Outer Minor Ticks (complete across 10..99)
-    p.setPen(QPen(ThemePalette::color(pal.textMuted, 175), 1.0));
+    // Outer Minor Ticks (complete across 10..99, subtly tinted to active theme)
+    QColor outerMinorCol = blendColor(ThemePalette::color(pal.textMuted), priCol, isMono ? 0.15 : 0.35);
+    outerMinorCol.setAlpha(185);
+    p.setPen(QPen(outerMinorCol, 1.0));
     for (int v = 10; v < 100; ++v) {
         if (v < 30) {
             for (int sub = 1; sub <= 9; ++sub) {
@@ -228,9 +245,9 @@ void E6BCircularWidget::paintEvent(QPaintEvent * /*event*/)
                    Qt::AlignCenter, label);
     };
 
-    drawOuterIndex(10.0, "NAUT", ThemePalette::color(pal.safe));
-    drawOuterIndex(11.508, "STAT", ThemePalette::color(pal.accent));
-    drawOuterIndex(18.52, "KM", ThemePalette::color(pal.vecHeading));
+    drawOuterIndex(10.0, "NAUT", ThemePalette::color(pal.primary));
+    drawOuterIndex(11.508, "STAT", ThemePalette::color(pal.secondary));
+    drawOuterIndex(18.52, "KM", ThemePalette::color(pal.accent));
 
     // Inner Rotor Disk (Rotatable)
     p.save();
@@ -377,11 +394,11 @@ void E6BCircularWidget::paintEvent(QPaintEvent * /*event*/)
         .arg(QString::fromStdString(AeroCore::NavigationCore::formatTime(m_cursor_time_min)));
 
     QRectF readoutRect(10, height() - 30, width() - 20, 24);
-    p.setPen(QPen(ThemePalette::color(pal.plotFrame), 1));
+    p.setPen(QPen(ThemePalette::color(pal.primary, 150), 1));
     p.setBrush(ThemePalette::color(pal.plotOverlayBg, 238));
     p.drawRoundedRect(readoutRect, 4, 4);
 
-    p.setPen(ThemePalette::color(pal.safe));
+    p.setPen(ThemePalette::color(pal.secondary));
     p.setFont(QFont("Segoe UI", 8, QFont::Bold));
     p.drawText(readoutRect, Qt::AlignCenter, readout);
 }
