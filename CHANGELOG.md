@@ -4,6 +4,23 @@ All notable changes to **PocketPilot** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.0] - 2026-12-30
+
+### Added
+- **Five-Theme Avionics Chooser (`ThemeManager`)**: Live header theme switcher persisted via `QSettings` (`ui/theme`) supporting **Default (Avionics Dark)**, **Black & White** (high-contrast OLED dark monochrome), **Dark Red Tech Neon**, **Blue Sky & Dusk**, and **Gold & Black** across global QSS, semantic telemetry cards, HTML guides, live/exported Flight Briefings, SVG icons, and all six custom `QPainter` instruments.
+- **Turboprop Propulsion Lapse Model**: Added `AeroCore::PropulsionType` (`Piston`, `Turboprop`, `Turbofan`) and `CompressibilityModel::estimateTurbopropPowerRatio()` so twin turboprops (Beechcraft King Air 350) compute thermodynamic shaft-power lapse instead of high-bypass turbofan thrust lapse.
+- **Service Ceiling Exceedance Detection**: Added `service_ceiling_ft` and `is_above_service_ceiling` to `AircraftOperatingState`, surfacing `ABOVE CEILING` / `ABOVE SERVICE CEILING` cautions across `HighAltitudeTab`, `FlightEnvelopeWidget`, and the live Flight Briefing.
+- **Climb/Descent TOC & TOD Presets**: Added `↗ Preset Climb (TOC)`, `↘ Preset Descent (TOD)`, and `⇅ Swap Altitudes` actions on `ClimbDescentTab` utilizing `AircraftProfile::climb_rate_fpm` and `descent_rate_fpm`.
+- **Precision E6-B Digital Controls & Sync**: Added bidirectional `Rate [60]`, `Time (Minutes)`, and `Distance / Fuel Quantity` spinboxes with multi-decade continuous cursor tracking (`100,000` max rate for widebody fuel flows) and Flight Plan GS/Fuel Flow sync buttons on `E6BWheelTab`.
+- **Interactive Holding Pattern Dragging & Fuel Mass (`kg`)**: Added pointer dragging for Aircraft Inbound Heading (`Shift` + drag for Holding Inbound Course) with refined parallel-entry preview geometry on `HoldingPatternWidget`, plus bidirectional `Avgas (kg)` and `Jet-A (kg)` fuel converters on `ConverterLogTab`.
+- **Themed Vector Notice Icon**: Added `resources/icons/notice_info.svg` rendered at HiDPI resolution in the Operational Reference Notice dialog to match the active theme.
+
+### Fixed
+- **Unabridged Header Dropdowns**: Removed overly tight `255 px` combo caps, disabled popup middle-elision (`Qt::ElideNone`), sized popup views cleanly from font metrics, added crisp themed dropdown chevrons, and formatted aircraft labels with an em-dash separator (`Name — Category`).
+- **Cross-Tab Aircraft Profile Cruise Sync**: Added `resetCruiseState` handling to `HighAltitudeTab::setAircraftProfile()` so interactive profile switches synchronize cruise altitude and speed across all tabs and the Flight Briefing.
+- **FL650 & Cold Stratospheric OAT Parity**: Harmonized upper altitude limits to `65,000 ft` (`FL650`) across tabs and charts and expanded OAT inputs to `-95.0 °C` with a quick `Set ISA OAT` action on `AltimetryTab`.
+- **Runway Gust Ergonomics**: Added `None (0 kt)` special-value text, a one-click `Clear` gust button, and inactive-gust tooltips on `RunwayHoldTab`.
+
 ## [2.6.0] - 2026-12-22
 
 ### Added

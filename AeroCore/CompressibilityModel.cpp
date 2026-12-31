@@ -140,6 +140,7 @@ HighAltitudeAirspeedState CompressibilityModel::buildState(
 
     // Propulsion Lapse Models
     state.thrust_ratio = estimateTurbineThrustRatio(altitude_ft, state.mach, delta_isa_c);
+    state.turboprop_power_ratio = estimateTurbopropPowerRatio(altitude_ft, state.mach, delta_isa_c);
     state.piston_power_ratio = estimatePistonPowerRatio(altitude_ft, delta_isa_c);
 
     // Flags: active airframe icing requires supercooled liquid droplets (SAT in [-40°C, 0°C)) and TAT <= +2°C
@@ -201,6 +202,32 @@ double CompressibilityModel::estimateTurbineThrustRatio(double altitude_ft, doub
     }
     const double ratio = density_lapse * mach_factor;
     return std::clamp(ratio, 0.01, 2.5);
+}
+
+double CompressibilityModel::estimateTurbopropPowerRatio(double altitude_ft, double mach, double delta_isa_c)
+{
+    if (!std::isfinite(mach) || mach < 0.0) mach = 0.0;
+    const AtmosphereState atmo = AtmosphereModel::calculate(altitude_ft, delta_isa_c);
+
+    // Thermodynamic gas-generator density lapse (sigma^0.75 in troposphere, continuous sigma^1.0 in stratosphere)
+    double density_lapse = 0.0;
+    const double sigma = std::max(atmo.density_ratio_sigma, 0.0);
+    if (atmo.altitude_m <= AtmosphereModel::H_TROPO_M) {
+        density_lapse = std::pow(sigma, 0.75);
+    } else {
+        const AtmosphereState tropo = AtmosphereModel::calculate(AtmosphereModel::H_TROPO_FT, delta_isa_c);
+        const double sigma_tropo = std::max(tropo.density_ratio_sigma, 1e-6);
+        density_lapse = std::pow(sigma_tropo, 0.75) * (sigma / sigma_tropo);
+    }
+
+    // Inlet ram recovery boost balanced against propeller tip compressibility efficiency loss above M 0.55
+    const double clamped_m = std::min(mach, 1.2);
+    const double ram_factor = std::pow(1.0 + 0.2 * clamped_m * clamped_m, 0.8);
+    const double prop_eff_drop = (mach <= 0.55)
+        ? 1.0
+        : (1.0 / (1.0 + 2.2 * (mach - 0.55) * (mach - 0.55)));
+
+    return std::clamp(density_lapse * ram_factor * prop_eff_drop, 0.01, 2.5);
 }
 
 double CompressibilityModel::estimatePistonPowerRatio(double altitude_ft, double delta_isa_c)

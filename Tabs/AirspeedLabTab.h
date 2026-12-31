@@ -3,6 +3,7 @@
 #include <QtWidgets/QWidget>
 #include <QtWidgets/QDoubleSpinBox>
 #include <QtWidgets/QLabel>
+#include <QtWidgets/QTextEdit>
 #include <functional>
 
 class AirspeedLabTab : public QWidget {
@@ -35,6 +36,7 @@ signals:
 
 private:
     void setupUI();
+    void updateGuideHtml();
 
     std::function<HighAltSyncState()> m_highAltProvider;
 
@@ -42,6 +44,7 @@ private:
     QDoubleSpinBox* m_altSpin = nullptr;
     QDoubleSpinBox* m_oatSpin = nullptr;
     QDoubleSpinBox* m_recoverySpin = nullptr;
+    QTextEdit* m_explText = nullptr;
 
     QLabel* m_casLabel = nullptr;
     QLabel* m_easLabel = nullptr;

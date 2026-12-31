@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version override (e.g. 2.6.0)'
+        description: 'Release version override (e.g. 2.7.0)'
         required: false
-        default: '2.6.0'
+        default: '2.7.0'
 
 permissions:
   contents: write

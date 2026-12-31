@@ -1,4 +1,5 @@
 #include "FlightEnvelopeWidget.h"
+#include "ThemeManager.h"
 #include <QPainter>
 #include <QPainterPath>
 #include <QMouseEvent>
@@ -7,12 +8,17 @@
 #include <cmath>
 #include <vector>
 
+namespace {
+constexpr double MAX_INTERACTIVE_ALT_FT = 65000.0;
+} // namespace
+
 FlightEnvelopeWidget::FlightEnvelopeWidget(QWidget *parent)
     : QWidget(parent)
 {
     setMinimumSize(380, 300);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     setMouseTracking(true);
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, QOverload<>::of(&QWidget::update));
 
     const auto presets = AeroCore::FlightEnvelope::getPresets();
     if (presets.size() > 3) {
@@ -51,7 +57,7 @@ void FlightEnvelopeWidget::setShowTextbookOverlay(bool show)
 void FlightEnvelopeWidget::setOperatingState(double altitude_ft, double cas_kts, double delta_isa_c)
 {
     const bool atmoChanged = (std::abs(delta_isa_c - m_delta_isa_c) > 1e-6);
-    m_altitude_ft = std::clamp(altitude_ft, 0.0, 60000.0);
+    m_altitude_ft = std::clamp(altitude_ft, 0.0, MAX_INTERACTIVE_ALT_FT);
     m_cas_kts = std::max(0.0, cas_kts);
     m_delta_isa_c = delta_isa_c;
     m_aero_state = AeroCore::CompressibilityModel::fromCAS(m_cas_kts, m_altitude_ft, m_delta_isa_c);
@@ -65,7 +71,7 @@ void FlightEnvelopeWidget::setOperatingState(double altitude_ft, double cas_kts,
 void FlightEnvelopeWidget::setOperatingState(double altitude_ft, const AeroCore::HighAltitudeAirspeedState& aero, double delta_isa_c)
 {
     const bool atmoChanged = (std::abs(delta_isa_c - m_delta_isa_c) > 1e-6);
-    m_altitude_ft = std::clamp(altitude_ft, 0.0, 60000.0);
+    m_altitude_ft = std::clamp(altitude_ft, 0.0, MAX_INTERACTIVE_ALT_FT);
     m_cas_kts = std::max(0.0, aero.cas_kts);
     m_delta_isa_c = delta_isa_c;
     m_aero_state = aero;
@@ -142,7 +148,7 @@ double FlightEnvelopeWidget::altToY(double alt_ft, const QRectF& plotRect, doubl
 double FlightEnvelopeWidget::yToAlt(double y, const QRectF& plotRect, double max_alt) const
 {
     const double norm = (plotRect.bottom() - y) / plotRect.height();
-    const double raw = std::clamp(norm * max_alt, 0.0, 60000.0);
+    const double raw = std::clamp(norm * max_alt, 0.0, std::min(max_alt, MAX_INTERACTIVE_ALT_FT));
     return std::round(raw / 100.0) * 100.0;
 }
 
@@ -163,6 +169,7 @@ void FlightEnvelopeWidget::paintEvent(QPaintEvent * /*event*/)
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
 
+    const auto& pal = ThemeManager::currentPalette();
     const AeroCore::HighAltitudeAirspeedState& activeAero = m_has_aero_state
         ? m_aero_state
         : AeroCore::CompressibilityModel::fromCAS(m_cas_kts, m_altitude_ft, m_delta_isa_c);
@@ -173,17 +180,17 @@ void FlightEnvelopeWidget::paintEvent(QPaintEvent * /*event*/)
 
     if (plotRect.width() < 50.0 || plotRect.height() < 50.0) return;
 
-    p.fillRect(rect(), QColor(16, 20, 26));
-    p.fillRect(plotRect, QColor(22, 27, 34));
+    p.fillRect(rect(), ThemePalette::color(pal.plotOuterBg));
+    p.fillRect(plotRect, ThemePalette::color(pal.plotCanvasBg));
 
     // Altitude Grid
     p.setFont(QFont("Segoe UI", 8));
     for (int alt = 0; alt <= static_cast<int>(b.maxAlt); alt += b.altStep) {
         const double y = altToY(alt, plotRect, b.maxAlt);
-        p.setPen(QPen(QColor(40, 50, 65), 1, Qt::DashLine));
+        p.setPen(QPen(ThemePalette::color(pal.plotGrid), 1, Qt::DashLine));
         p.drawLine(QPointF(plotRect.left(), y), QPointF(plotRect.right(), y));
 
-        p.setPen(QColor(130, 150, 175));
+        p.setPen(ThemePalette::color(pal.textMuted));
         const QString lbl = (alt == 0) ? "SL" : QString("FL%1").arg(alt / 100);
         p.drawText(QRectF(4.0, y - 8.0, plotRect.left() - 10.0, 16.0), Qt::AlignRight | Qt::AlignVCenter, lbl);
     }
@@ -191,14 +198,14 @@ void FlightEnvelopeWidget::paintEvent(QPaintEvent * /*event*/)
     // Speed Grid
     for (int tas = b.tasStep; tas <= static_cast<int>(b.maxTas); tas += b.tasStep) {
         const double x = tasToX(tas, plotRect, b.maxTas);
-        p.setPen(QPen(QColor(40, 50, 65), 1, Qt::DashLine));
+        p.setPen(QPen(ThemePalette::color(pal.plotGrid), 1, Qt::DashLine));
         p.drawLine(QPointF(x, plotRect.top()), QPointF(x, plotRect.bottom()));
 
-        p.setPen(QColor(130, 150, 175));
+        p.setPen(ThemePalette::color(pal.textMuted));
         p.drawText(QRectF(x - 24.0, plotRect.bottom() + 4.0, 48.0, 14.0), Qt::AlignCenter, QString("%1").arg(tas));
     }
     p.setFont(QFont("Segoe UI", 7, QFont::Bold));
-    p.setPen(QColor(0, 210, 255, 200));
+    p.setPen(ThemePalette::color(pal.primary, 205));
     p.drawText(QRectF(plotRect.left(), height() - 18.0, plotRect.width(), 16.0), Qt::AlignCenter, "TRUE AIRSPEED (TAS KT)");
 
     // Clip curves, fills, ceiling/crossover lines, and markers cleanly to plotRect
@@ -207,19 +214,19 @@ void FlightEnvelopeWidget::paintEvent(QPaintEvent * /*event*/)
 
     // Service Ceiling Line
     const double ceilY = altToY(m_profile.service_ceiling_ft, plotRect, b.maxAlt);
-    p.setPen(QPen(QColor(255, 180, 0, 165), 1.2, Qt::DashDotLine));
+    p.setPen(QPen(ThemePalette::color(pal.accent, 170), 1.2, Qt::DashDotLine));
     p.drawLine(QPointF(plotRect.left(), ceilY), QPointF(plotRect.right(), ceilY));
     p.setFont(QFont("Segoe UI", 8));
-    p.setPen(QColor(255, 180, 0, 210));
+    p.setPen(ThemePalette::color(pal.accent, 215));
     p.drawText(QRectF(plotRect.left() + 8.0, ceilY - 16.0, 220.0, 14.0), Qt::AlignLeft,
                QString("SERVICE CEILING (FL%1)").arg(static_cast<int>(m_profile.service_ceiling_ft / 100.0)));
 
     // Crossover Altitude Line (only for Mach-limited aircraft)
     if (opState.has_crossover && opState.crossover_alt_ft > 500.0 && opState.crossover_alt_ft < b.maxAlt - 500.0) {
         const double crossY = altToY(opState.crossover_alt_ft, plotRect, b.maxAlt);
-        p.setPen(QPen(QColor(0, 210, 255, 110), 1.0, Qt::DotLine));
+        p.setPen(QPen(ThemePalette::color(pal.primary, 115), 1.0, Qt::DotLine));
         p.drawLine(QPointF(plotRect.left(), crossY), QPointF(plotRect.right(), crossY));
-        p.setPen(QColor(0, 210, 255, 180));
+        p.setPen(ThemePalette::color(pal.primary, 185));
         p.drawText(QRectF(plotRect.left() + 8.0, crossY + 2.0, 220.0, 14.0), Qt::AlignLeft,
                    QString("CROSSOVER (FL%1)").arg(static_cast<int>(std::round(opState.crossover_alt_ft / 100.0))));
     }
@@ -278,9 +285,9 @@ void FlightEnvelopeWidget::paintEvent(QPaintEvent * /*event*/)
         polygonEnvelope.closeSubpath();
 
         QLinearGradient envGrad(plotRect.left(), plotRect.bottom(), plotRect.left(), plotRect.top());
-        envGrad.setColorAt(0.0, QColor(0, 255, 157, 45));
-        envGrad.setColorAt(0.7, QColor(0, 210, 255, 35));
-        envGrad.setColorAt(1.0, QColor(255, 180, 0, 25));
+        envGrad.setColorAt(0.0, ThemePalette::color(pal.envGradLow, 45));
+        envGrad.setColorAt(0.7, ThemePalette::color(pal.envGradMid, 35));
+        envGrad.setColorAt(1.0, ThemePalette::color(pal.envGradHigh, 25));
         p.setBrush(envGrad);
         p.setPen(Qt::NoPen);
         p.drawPath(polygonEnvelope);
@@ -288,18 +295,18 @@ void FlightEnvelopeWidget::paintEvent(QPaintEvent * /*event*/)
 
     // Optional Textbook 1.0g Constant-C_L,max Reference Overlay (off by default)
     if (m_show_textbook_overlay) {
-        p.setPen(QPen(QColor(180, 195, 220, 155), 1.5, Qt::DashLine));
+        p.setPen(QPen(ThemePalette::color(pal.neutralMetric, 160), 1.5, Qt::DashLine));
         p.setBrush(Qt::NoBrush);
         p.drawPath(textbookStallPath);
     }
 
-    // Primary Low-Speed Buffet / Stall Boundary (Red/Coral)
-    p.setPen(QPen(QColor(255, 90, 90), 2.5));
+    // Primary Low-Speed Buffet / Stall Boundary
+    p.setPen(QPen(ThemePalette::color(pal.stallLine), 2.5));
     p.setBrush(Qt::NoBrush);
     p.drawPath(stallPath);
 
-    // High-Speed Boundary (VMO/MMO or VNE) (Cyan)
-    p.setPen(QPen(QColor(0, 210, 255), 2.5));
+    // High-Speed Boundary (VMO/MMO or VNE)
+    p.setPen(QPen(ThemePalette::color(pal.primary), 2.5));
     p.drawPath(limitPath);
 
     // Current Operating Point & Speed Window Bracket
@@ -309,34 +316,44 @@ void FlightEnvelopeWidget::paintEvent(QPaintEvent * /*event*/)
     const double limitX = tasToX(opState.limit_tas_kts, plotRect, b.maxTas);
 
     if (!opState.is_above_coffin_corner) {
-        p.setPen(QPen(QColor(255, 255, 255, 110), 2.0));
+        p.setPen(QPen(ThemePalette::color(pal.textPrimary, 115), 2.0));
         p.drawLine(QPointF(stallX, curY), QPointF(limitX, curY));
         p.drawLine(QPointF(stallX, curY - 5.0), QPointF(stallX, curY + 5.0));
         p.drawLine(QPointF(limitX, curY - 5.0), QPointF(limitX, curY + 5.0));
     }
 
-    QColor stateColor(0, 255, 157);
+    QColor stateColor = ThemePalette::color(pal.safe);
     QString bannerText;
-    QColor bannerColor(180, 40, 40, 225);
+    QColor bannerColor = ThemePalette::color(pal.warnBannerDangerBg, 230);
+    QColor bannerBorder = ThemePalette::color(pal.warnBannerBorder);
 
     if (opState.is_above_coffin_corner) {
-        stateColor = QColor(255, 60, 60);
+        stateColor = ThemePalette::color(pal.danger);
         bannerText = QString("⚠ ABOVE %1g COFFIN CORNER").arg(m_load_factor_g, 0, 'f', 1);
     } else if (opState.is_in_stall) {
-        stateColor = QColor(255, 60, 60);
+        stateColor = ThemePalette::color(pal.danger);
         bannerText = (m_load_factor_g > 1.05)
             ? QString("⚠ LOW-SPEED BUFFET (%1g)").arg(m_load_factor_g, 0, 'f', 1)
             : "⚠ STALL REGIME (< VS1)";
     } else if (opState.is_overspeed) {
-        stateColor = QColor(255, 60, 60);
+        stateColor = ThemePalette::color(pal.danger);
         bannerText = (!m_profile.has_mach_limit) ? "⚠ OVERSPEED (> VNE)" : "⚠ OVERSPEED (> VMO/MMO)";
     } else if (opState.is_coffin_corner_warning) {
-        stateColor = QColor(255, 180, 0);
+        stateColor = ThemePalette::color(pal.caution);
         bannerText = QString("⚠ COFFIN CORNER (%1g < 30 KT)").arg(m_load_factor_g, 0, 'f', 1);
-        bannerColor = QColor(170, 105, 10, 225);
+        bannerColor = ThemePalette::color(pal.warnBannerCautionBg, 230);
+        bannerBorder = ThemePalette::color(pal.caution);
+    } else if (opState.is_above_service_ceiling) {
+        stateColor = ThemePalette::color(pal.caution);
+        const QString ceilStr = (m_profile.service_ceiling_ft >= 18000.0)
+            ? QString("FL%1").arg(static_cast<int>(std::round(m_profile.service_ceiling_ft / 100.0)))
+            : QString("%1 FT").arg(static_cast<int>(std::round(m_profile.service_ceiling_ft)));
+        bannerText = QString("⚠ ABOVE SERVICE CEILING (%1)").arg(ceilStr);
+        bannerColor = ThemePalette::color(pal.warnBannerCautionBg, 230);
+        bannerBorder = ThemePalette::color(pal.caution);
     }
 
-    p.setPen(QPen(QColor(255, 255, 255), 2));
+    p.setPen(QPen(ThemePalette::color(pal.textPrimary), 2));
     p.setBrush(stateColor);
     p.drawEllipse(QPointF(curX, curY), 7.0, 7.0);
 
@@ -355,8 +372,8 @@ void FlightEnvelopeWidget::paintEvent(QPaintEvent * /*event*/)
     const double boxY = (curY - 32.0 >= plotRect.top() + 4.0) ? (curY - 32.0) : std::min(curY + 10.0, plotRect.bottom() - 28.0);
     const QRectF boxRect(plotRect.left() + 8.0, boxY, boxW, 22.0);
 
-    p.setPen(QPen(QColor(stateColor.red(), stateColor.green(), stateColor.blue(), 120), 1));
-    p.setBrush(QColor(16, 22, 32, 235));
+    p.setPen(QPen(QColor(stateColor.red(), stateColor.green(), stateColor.blue(), 130), 1));
+    p.setBrush(ThemePalette::color(pal.plotOverlayBg, 238));
     p.drawRoundedRect(boxRect, 4, 4);
     p.setPen(stateColor);
     p.drawText(boxRect, Qt::AlignCenter, stateSummary);
@@ -365,24 +382,24 @@ void FlightEnvelopeWidget::paintEvent(QPaintEvent * /*event*/)
     if (!bannerText.isEmpty()) {
         const int warnW = std::min(static_cast<int>(plotRect.width() - 16.0), QFontMetrics(boxFont).horizontalAdvance(bannerText) + 20);
         const QRectF warnRect(plotRect.right() - warnW - 8.0, plotRect.top() + 8.0, warnW, 22.0);
-        p.setPen(Qt::NoPen);
+        p.setPen(QPen(bannerBorder, 1));
         p.setBrush(bannerColor);
         p.drawRoundedRect(warnRect, 4, 4);
-        p.setPen(QColor(255, 255, 255));
+        p.setPen(ThemePalette::color(pal.warnBannerText));
         p.drawText(warnRect, Qt::AlignCenter, bannerText);
     }
 
     p.restore();
 
     // Plot Frame Border
-    p.setPen(QPen(QColor(46, 58, 76), 1));
+    p.setPen(QPen(ThemePalette::color(pal.plotFrame), 1));
     p.setBrush(Qt::NoBrush);
     p.drawRect(plotRect);
 
     // Header Title & Legend (elided to prevent collisions)
     const QFont titleFont("Segoe UI", 9, QFont::Bold);
     p.setFont(titleFont);
-    p.setPen(QColor(220, 235, 255));
+    p.setPen(ThemePalette::color(pal.textPrimary));
     const double legendSpace = m_show_textbook_overlay ? 295.0 : 210.0;
     const int titleW = std::max(80, static_cast<int>(plotRect.width() - legendSpace));
     const QString titleStr = QFontMetrics(titleFont).elidedText(
@@ -391,15 +408,15 @@ void FlightEnvelopeWidget::paintEvent(QPaintEvent * /*event*/)
 
     p.setFont(QFont("Segoe UI", 8));
     if (m_show_textbook_overlay) {
-        p.setPen(QColor(180, 195, 220));
+        p.setPen(ThemePalette::color(pal.neutralMetric));
         p.drawText(QRectF(width() - 312.0, 6.0, 96.0, 20.0), Qt::AlignRight | Qt::AlignVCenter, "-- 1.0g Const CL");
     }
-    p.setPen(QColor(255, 90, 90));
+    p.setPen(ThemePalette::color(pal.stallLine));
     const QString lowLegend = (m_profile.has_mach_limit)
         ? QString("— Buffet (%1g)").arg(m_load_factor_g, 0, 'f', 1)
         : QString("— Stall (%1g)").arg(m_load_factor_g, 0, 'f', 1);
     p.drawText(QRectF(width() - 214.0, 6.0, 94.0, 20.0), Qt::AlignRight | Qt::AlignVCenter, lowLegend);
-    p.setPen(QColor(0, 210, 255));
+    p.setPen(ThemePalette::color(pal.primary));
     p.drawText(QRectF(width() - 118.0, 6.0, 96.0, 20.0), Qt::AlignRight | Qt::AlignVCenter,
                (!m_profile.has_mach_limit) ? "— VNE Limit" : "— VMO/MMO");
 }

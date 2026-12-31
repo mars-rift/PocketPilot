@@ -1,4 +1,5 @@
 #include "RunwayCrosswindWidget.h"
+#include "ThemeManager.h"
 #include "../AeroCore/UnitConverter.h"
 #include <QPainter>
 #include <QPainterPath>
@@ -17,6 +18,7 @@ RunwayCrosswindWidget::RunwayCrosswindWidget(QWidget *parent)
     setMinimumSize(320, 320);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     setMouseTracking(true);
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, QOverload<>::of(&QWidget::update));
     m_result = AeroCore::NavigationCore::calculateRunwayWind(m_runway_number, m_wind_dir_deg, m_wind_speed_kts, m_wind_gust_kts);
 }
 
@@ -49,26 +51,27 @@ void RunwayCrosswindWidget::paintEvent(QPaintEvent * /*event*/)
 {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
+    const auto& pal = ThemeManager::currentPalette();
 
-    p.fillRect(rect(), QColor(16, 20, 26));
+    p.fillRect(rect(), ThemePalette::color(pal.plotOuterBg));
 
     const QPointF center(width() / 2.0, height() / 2.0);
     const int size = std::min(width(), height());
     const double radius = std::max(80.0, (size / 2.0) - 34.0);
 
     // Compass circle ring
-    p.setPen(QPen(QColor(50, 65, 80), 2));
-    p.setBrush(QColor(22, 28, 38));
+    p.setPen(QPen(ThemePalette::color(pal.plotFrame), 2));
+    p.setBrush(ThemePalette::color(pal.plotCanvasBg));
     p.drawEllipse(center, radius, radius);
 
     // Crosshairs
-    p.setPen(QPen(QColor(40, 50, 65, 120), 1, Qt::DashLine));
+    p.setPen(QPen(ThemePalette::color(pal.plotGrid, 140), 1, Qt::DashLine));
     p.drawLine(QPointF(center.x() - radius, center.y()), QPointF(center.x() + radius, center.y()));
     p.drawLine(QPointF(center.x(), center.y() - radius), QPointF(center.x(), center.y() + radius));
 
     // Compass degree labels N, E, S, W
     p.setFont(QFont("Segoe UI", 8, QFont::Bold));
-    p.setPen(QColor(0, 210, 255));
+    p.setPen(ThemePalette::color(pal.primary));
     p.drawText(QRectF(center.x() - 10, center.y() - radius - 18, 20, 16), Qt::AlignCenter, "N");
     p.drawText(QRectF(center.x() + radius + 4, center.y() - 8, 20, 16), Qt::AlignCenter, "E");
     p.drawText(QRectF(center.x() - 10, center.y() + radius + 4, 20, 16), Qt::AlignCenter, "S");
@@ -83,28 +86,28 @@ void RunwayCrosswindWidget::paintEvent(QPaintEvent * /*event*/)
     const double rwyWid = 44.0;
     const QRectF rwyRect(-rwyWid / 2.0, -rwyLen / 2.0, rwyWid, rwyLen);
 
-    p.setPen(QPen(QColor(100, 120, 140), 2));
-    p.setBrush(QColor(40, 48, 60));
+    p.setPen(QPen(ThemePalette::color(pal.runwayStroke), 2));
+    p.setBrush(ThemePalette::color(pal.runwayFill));
     p.drawRoundedRect(rwyRect, 4, 4);
 
     // Centerline dashed stripes
     QVector<qreal> dashes;
     dashes << 6 << 6;
-    QPen dashPen(QColor(255, 255, 255, 220), 2.5);
+    QPen dashPen(ThemePalette::color(pal.runwayMarking, 225), 2.5);
     dashPen.setDashPattern(dashes);
     p.setPen(dashPen);
     p.drawLine(QPointF(0, -rwyLen / 2.0 + 36), QPointF(0, rwyLen / 2.0 - 36));
 
     // Threshold piano key stripes
     p.setPen(Qt::NoPen);
-    p.setBrush(QColor(255, 255, 255, 220));
+    p.setBrush(ThemePalette::color(pal.runwayMarking, 225));
     for (int i = -3; i <= 3; ++i) {
         p.drawRect(QRectF(i * 5 - 1.5, rwyLen / 2.0 - 16, 3, 10));
         p.drawRect(QRectF(i * 5 - 1.5, -rwyLen / 2.0 + 6, 3, 10));
     }
 
     // Runway Number at landing threshold
-    p.setPen(QColor(255, 255, 255));
+    p.setPen(ThemePalette::color(pal.runwayMarking));
     p.setFont(QFont("Segoe UI", 11, QFont::Bold));
     const QString rwyStr = QString("%1").arg(m_result.runway_number, 2, 10, QChar('0'));
     p.drawText(QRectF(-rwyWid / 2.0, rwyLen / 2.0 - 40, rwyWid, 22), Qt::AlignCenter, rwyStr);
@@ -119,8 +122,8 @@ void RunwayCrosswindWidget::paintEvent(QPaintEvent * /*event*/)
     p.restore();
 
     // Aircraft silhouette centered safely away from threshold numbers
-    p.setPen(QPen(QColor(0, 210, 255), 1.8));
-    p.setBrush(QColor(0, 210, 255, 110));
+    p.setPen(QPen(ThemePalette::color(pal.primary), 1.8));
+    p.setBrush(ThemePalette::color(pal.primary, 110));
     QPolygonF plane;
     plane << QPointF(0, -14) << QPointF(-15, 2) << QPointF(-4, -1) << QPointF(-4, 12)
           << QPointF(-8, 16) << QPointF(0, 14) << QPointF(8, 16) << QPointF(4, 12)
@@ -148,7 +151,8 @@ void RunwayCrosswindWidget::paintEvent(QPaintEvent * /*event*/)
         const QPointF windTip(windSource.x() - arrowLen * std::cos(windRad),
                               windSource.y() - arrowLen * std::sin(windRad));
 
-        p.setPen(QPen(QColor(255, 180, 0), 3.0, Qt::SolidLine, Qt::RoundCap));
+        const QColor windCol = ThemePalette::color(pal.vecWind);
+        p.setPen(QPen(windCol, 3.0, Qt::SolidLine, Qt::RoundCap));
         p.drawLine(windSource, windTip);
 
         const double arrowAngle = windRad + PI;
@@ -157,7 +161,7 @@ void RunwayCrosswindWidget::paintEvent(QPaintEvent * /*event*/)
         QPolygonF wHead;
         wHead << windTip << w1 << w2;
         p.setPen(Qt::NoPen);
-        p.setBrush(QColor(255, 180, 0));
+        p.setBrush(windCol);
         p.drawPolygon(wHead);
 
         const QFont wFont("Segoe UI", 7, QFont::Bold);
@@ -170,10 +174,10 @@ void RunwayCrosswindWidget::paintEvent(QPaintEvent * /*event*/)
         if (wLabelRect.top() < 36.0) wLabelRect.moveTop(36.0);
         if (wLabelRect.bottom() > height() - 38.0) wLabelRect.moveBottom(height() - 38.0);
 
-        p.setPen(QPen(QColor(255, 180, 0, 140), 1));
-        p.setBrush(QColor(14, 19, 26, 235));
+        p.setPen(QPen(ThemePalette::color(pal.vecWind, 150), 1));
+        p.setBrush(ThemePalette::color(pal.plotOverlayBg, 238));
         p.drawRoundedRect(wLabelRect, 3, 3);
-        p.setPen(QColor(255, 180, 0));
+        p.setPen(windCol);
         p.drawText(wLabelRect, Qt::AlignCenter, windLabel);
     }
 
@@ -184,7 +188,9 @@ void RunwayCrosswindWidget::paintEvent(QPaintEvent * /*event*/)
     const bool isGustOnlyOver = (isOverLimit && m_result.crosswind_kts <= m_max_crosswind_limit);
     const bool isCaution = (!isOverLimit && peakXw > m_max_crosswind_limit * 0.75);
 
-    const QColor statusColor = isOverLimit ? QColor(255, 60, 60) : (isCaution ? QColor(255, 180, 0) : QColor(0, 255, 157));
+    const QColor statusColor = isOverLimit
+        ? ThemePalette::color(pal.danger)
+        : (isCaution ? ThemePalette::color(pal.caution) : ThemePalette::color(pal.safe));
 
     QString xwPart = QString("%1: %2").arg(m_result.is_left_crosswind ? "L-XW" : "R-XW").arg(m_result.crosswind_kts, 0, 'f', 1);
     if (hasGust) xwPart += QString(" (G%1)").arg(m_result.crosswind_gust_kts, 0, 'f', 1);
@@ -201,8 +207,8 @@ void RunwayCrosswindWidget::paintEvent(QPaintEvent * /*event*/)
         .arg(hwPart);
 
     const QRectF barRect(10, height() - 32, width() - 20, 26);
-    p.setPen(QPen(QColor(40, 52, 70), 1));
-    p.setBrush(QColor(20, 26, 36, 235));
+    p.setPen(QPen(ThemePalette::color(pal.plotFrame), 1));
+    p.setBrush(ThemePalette::color(pal.plotOverlayBg, 238));
     p.drawRoundedRect(barRect, 4, 4);
 
     p.setPen(statusColor);
@@ -214,10 +220,10 @@ void RunwayCrosswindWidget::paintEvent(QPaintEvent * /*event*/)
         const QString warnStr = isGustOnlyOver ? "⚠ GUST XW EXCEEDED" : "⚠ CROSSWIND EXCEEDED";
         const int warnW = QFontMetrics(p.font()).horizontalAdvance(warnStr) + 18;
         const QRectF warnRect(10, 8, warnW, 22);
-        p.setPen(Qt::NoPen);
-        p.setBrush(QColor(200, 30, 30, 230));
+        p.setPen(QPen(ThemePalette::color(pal.warnBannerBorder), 1));
+        p.setBrush(ThemePalette::color(pal.warnBannerDangerBg, 232));
         p.drawRoundedRect(warnRect, 4, 4);
-        p.setPen(QColor(255, 255, 255));
+        p.setPen(ThemePalette::color(pal.warnBannerText));
         p.setFont(QFont("Segoe UI", 7, QFont::Bold));
         p.drawText(warnRect, Qt::AlignCenter, warnStr);
     }
@@ -229,10 +235,10 @@ void RunwayCrosswindWidget::paintEvent(QPaintEvent * /*event*/)
         p.setFont(twFont);
         const int twW = QFontMetrics(twFont).horizontalAdvance(twStr) + 16;
         const QRectF twRect(width() - twW - 10, 8, twW, 22);
-        p.setPen(Qt::NoPen);
-        p.setBrush(QColor(180, 110, 10, 225));
+        p.setPen(QPen(ThemePalette::color(pal.caution), 1));
+        p.setBrush(ThemePalette::color(pal.warnBannerCautionBg, 230));
         p.drawRoundedRect(twRect, 4, 4);
-        p.setPen(QColor(255, 255, 255));
+        p.setPen(ThemePalette::color(pal.warnBannerText));
         p.drawText(twRect, Qt::AlignCenter, twStr);
     }
 }

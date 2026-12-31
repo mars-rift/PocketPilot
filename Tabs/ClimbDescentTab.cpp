@@ -15,7 +15,14 @@
 ClimbDescentTab::ClimbDescentTab(QWidget* parent)
     : QWidget(parent)
 {
+    const auto presets = AeroCore::FlightEnvelope::getPresets();
+    if (presets.size() > 3) {
+        m_profile = presets[3];
+    } else if (!presets.empty()) {
+        m_profile = presets.front();
+    }
     setupUI();
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this]() { updateGuideHtml(); });
     recalculate();
 }
 
@@ -40,7 +47,7 @@ void ClimbDescentTab::setupUI()
 
     gIn->addWidget(new QLabel("Initial Altitude:"), 0, 0);
     m_initialAltSpin = new QDoubleSpinBox(inGroup);
-    m_initialAltSpin->setRange(-1500.0, 60000.0);
+    m_initialAltSpin->setRange(-1500.0, 65000.0);
     m_initialAltSpin->setDecimals(0);
     m_initialAltSpin->setSingleStep(1000.0);
     m_initialAltSpin->setValue(37000.0);
@@ -49,7 +56,7 @@ void ClimbDescentTab::setupUI()
 
     gIn->addWidget(new QLabel("Target Altitude:"), 0, 2);
     m_targetAltSpin = new QDoubleSpinBox(inGroup);
-    m_targetAltSpin->setRange(-1500.0, 60000.0);
+    m_targetAltSpin->setRange(-1500.0, 65000.0);
     m_targetAltSpin->setDecimals(0);
     m_targetAltSpin->setSingleStep(1000.0);
     m_targetAltSpin->setValue(3000.0);
@@ -91,6 +98,26 @@ void ClimbDescentTab::setupUI()
     gsRow->addWidget(syncGsBtn);
     gIn->addLayout(gsRow, 1, 3);
 
+    QHBoxLayout* presetRow = new QHBoxLayout();
+    presetRow->setSpacing(6);
+
+    QPushButton* climbPresetBtn = new QPushButton("↗ Preset Climb (TOC)", inGroup);
+    climbPresetBtn->setToolTip("Load active aircraft climb profile using profile climb rate (FPM)");
+    connect(climbPresetBtn, &QPushButton::clicked, this, &ClimbDescentTab::applyClimbPreset);
+    presetRow->addWidget(climbPresetBtn);
+
+    QPushButton* descentPresetBtn = new QPushButton("↘ Preset Descent (TOD)", inGroup);
+    descentPresetBtn->setToolTip("Load active aircraft descent profile using profile descent rate (FPM)");
+    connect(descentPresetBtn, &QPushButton::clicked, this, &ClimbDescentTab::applyDescentPreset);
+    presetRow->addWidget(descentPresetBtn);
+
+    QPushButton* swapAltBtn = new QPushButton("⇅ Swap Altitudes", inGroup);
+    swapAltBtn->setToolTip("Swap initial and target altitudes and apply matching profile climb/descent FPM");
+    connect(swapAltBtn, &QPushButton::clicked, this, &ClimbDescentTab::swapAltitudes);
+    presetRow->addWidget(swapAltBtn);
+
+    gIn->addLayout(presetRow, 2, 0, 1, 4);
+
     connect(m_initialAltSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &ClimbDescentTab::recalculate);
     connect(m_targetAltSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &ClimbDescentTab::recalculate);
     connect(m_verticalSpeedSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &ClimbDescentTab::recalculate);
@@ -102,54 +129,112 @@ void ClimbDescentTab::setupUI()
     QGridLayout* gRes = new QGridLayout(resGroup);
     gRes->setSpacing(6);
 
-    m_timeLabel = UiHelpers::createTelemetryCard("TIME TO CLIMB / DESCEND", "--", "#00d2ff", gRes, 0, 0).value;
-    auto distCard = UiHelpers::createTelemetryCard("DISTANCE REQUIRED (TOD)", "-- NM", "#ffaa00", gRes, 0, 1);
+    m_timeLabel = UiHelpers::createTelemetryCard("TIME TO CLIMB / DESCEND", "--", CardRole::Primary, gRes, 0, 0).value;
+    auto distCard = UiHelpers::createTelemetryCard("DISTANCE REQUIRED (TOD)", "-- NM", CardRole::Accent, gRes, 0, 1);
     m_distTitleLabel = distCard.title;
     m_distLabel = distCard.value;
 
-    auto gradCard = UiHelpers::createTelemetryCard("DESCENT GRADIENT", "-- ft/NM", "#00ffc8", gRes, 1, 0);
+    auto gradCard = UiHelpers::createTelemetryCard("DESCENT GRADIENT", "-- ft/NM", CardRole::Secondary, gRes, 1, 0);
     m_gradTitleLabel = gradCard.title;
     m_gradientLabel = gradCard.value;
 
-    m_angleLabel = UiHelpers::createTelemetryCard("FLIGHT PATH ANGLE (γ)", "--°", "#ff6080", gRes, 1, 1).value;
+    m_angleLabel = UiHelpers::createTelemetryCard("FLIGHT PATH ANGLE (γ)", "--°", CardRole::Rose, gRes, 1, 1).value;
 
-    auto ruleCard = UiHelpers::createTelemetryCard("3:1 RULE OF THUMB", "-- NM", "#b0c4de", gRes, 2, 0);
+    auto ruleCard = UiHelpers::createTelemetryCard("3:1 RULE OF THUMB", "-- NM", CardRole::Neutral, gRes, 2, 0);
     m_ruleTitleLabel = ruleCard.title;
     m_ruleOfThumbLabel = ruleCard.value;
 
-    m_target3DegLabel = UiHelpers::createTelemetryCard("3.0° GLIDESLOPE TARGET VS", "-- FPM", "#d090ff", gRes, 2, 1).value;
+    m_target3DegLabel = UiHelpers::createTelemetryCard("3.0° GLIDESLOPE TARGET VS", "-- FPM", CardRole::Tertiary, gRes, 2, 1).value;
 
     vLeft->addWidget(resGroup);
     vLeft->addStretch();
     hLayout->addWidget(leftPanel, 1);
 
-    QTextEdit* cdGuide = new QTextEdit(this);
-    cdGuide->setReadOnly(true);
-    cdGuide->setHtml(R"(
-        <h3 style='color: #00d2ff;'>Vertical Navigation &amp; Top of Descent (TOD)</h3>
+    m_guideText = new QTextEdit(this);
+    m_guideText->setReadOnly(true);
+    updateGuideHtml();
+    hLayout->addWidget(m_guideText, 1);
+}
+
+void ClimbDescentTab::updateGuideHtml()
+{
+    if (!m_guideText) return;
+    const auto& pal = ThemeManager::currentPalette();
+    m_guideText->setHtml(QStringLiteral(R"(
+        <h3 style='color: %1;'>Vertical Navigation &amp; Top of Descent (TOD)</h3>
         <p><b>Exact Vertical Profile:</b> Computes time from altitude delta ÷ vertical speed, then ground track distance from <b>Average Ground Speed × time</b>. Gradient uses exact nautical mile conversion (<b>6,076.12 ft/NM</b>).</p>
-        <p><b>Mean Ground Speed Note:</b> During high-altitude constant-CAS descents (e.g., FL370 → 3,000 ft), TAS drops ~30–40% as air density rises. Use the <b>average GS</b> over the descent band rather than peak cruise GS to avoid starting descent too early.</p>
+        <p><b>Mean Ground Speed Note:</b> During high-altitude constant-CAS climbs or descents (e.g., FL370 → 3,000 ft), TAS shifts ~30–40% as air density changes. Use the <b>average GS</b> over the altitude band rather than peak cruise GS to avoid misplacing TOD/TOC.</p>
+        <p><b>Profile Climb / Descent Presets:</b> Use <b>Preset Climb (TOC)</b> or <b>Preset Descent (TOD)</b> to apply the active aircraft's nominal climb rate (<i>FPM</i>) or descent rate (<i>FPM</i>).</p>
         <p><b>3:1 Descent Rule of Thumb:</b> Standard rule for a ~3° descent path: <b>3 NM per 1,000 ft</b> to lose (equivalent to ~318 ft/NM or 5.24% gradient).</p>
         <p><b>3.0° Target Vertical Speed:</b> Exact FPM required to fly a 3.0° descent or climb path at your current Ground Speed: <b>VS = GS × 101.27 × tan(3°) ≈ 5.31 × GS</b>.</p>
-    )");
-    hLayout->addWidget(cdGuide, 1);
+    )").arg(pal.primary));
+}
+
+void ClimbDescentTab::applyClimbPreset()
+{
+    const double lowAlt = std::min(m_profile.is_piston ? 1000.0 : 3000.0,
+                                   std::max(0.0, m_profile.typical_cruise_alt_ft - 1000.0));
+    const auto atmo = AeroCore::AtmosphereModel::calculate(m_profile.typical_cruise_alt_ft, 0.0);
+    const double cruiseTas = m_profile.typical_cruise_mach * atmo.speed_of_sound_kts;
+    const double meanFactor = m_profile.is_piston ? 0.85 : 0.80;
+    {
+        QSignalBlocker b1(m_initialAltSpin), b2(m_targetAltSpin), b3(m_verticalSpeedSpin), b4(m_gsSpin);
+        m_initialAltSpin->setValue(lowAlt);
+        m_targetAltSpin->setValue(std::clamp(m_profile.typical_cruise_alt_ft, -1500.0, 65000.0));
+        m_verticalSpeedSpin->setValue(std::clamp(m_profile.climb_rate_fpm, 100.0, 15000.0));
+        m_gsSpin->setValue(std::clamp(std::round(cruiseTas * meanFactor), 30.0, 2000.0));
+    }
+    recalculate();
+}
+
+void ClimbDescentTab::applyDescentPreset()
+{
+    const double targetAlt = std::min(m_profile.is_piston ? 1000.0 : 3000.0,
+                                      std::max(0.0, m_profile.typical_cruise_alt_ft - 1000.0));
+    const auto atmo = AeroCore::AtmosphereModel::calculate(m_profile.typical_cruise_alt_ft, 0.0);
+    const double cruiseTas = m_profile.typical_cruise_mach * atmo.speed_of_sound_kts;
+    const double meanFactor = m_profile.is_piston ? 0.92 : 0.85;
+    {
+        QSignalBlocker b1(m_initialAltSpin), b2(m_targetAltSpin), b3(m_verticalSpeedSpin), b4(m_gsSpin);
+        m_initialAltSpin->setValue(std::clamp(m_profile.typical_cruise_alt_ft, -1500.0, 65000.0));
+        m_targetAltSpin->setValue(targetAlt);
+        m_verticalSpeedSpin->setValue(std::clamp(m_profile.descent_rate_fpm, 100.0, 15000.0));
+        m_gsSpin->setValue(std::clamp(std::round(cruiseTas * meanFactor), 30.0, 2000.0));
+    }
+    recalculate();
+}
+
+void ClimbDescentTab::swapAltitudes()
+{
+    if (!m_initialAltSpin || !m_targetAltSpin || !m_verticalSpeedSpin) return;
+    const double newInitial = m_targetAltSpin->value();
+    const double newTarget = m_initialAltSpin->value();
+    {
+        QSignalBlocker b1(m_initialAltSpin), b2(m_targetAltSpin), b3(m_verticalSpeedSpin);
+        m_initialAltSpin->setValue(newInitial);
+        m_targetAltSpin->setValue(newTarget);
+        if (newTarget > newInitial && m_profile.climb_rate_fpm > 0.0) {
+            m_verticalSpeedSpin->setValue(std::clamp(m_profile.climb_rate_fpm, 100.0, 15000.0));
+        } else if (newTarget < newInitial && m_profile.descent_rate_fpm > 0.0) {
+            m_verticalSpeedSpin->setValue(std::clamp(m_profile.descent_rate_fpm, 100.0, 15000.0));
+        }
+    }
+    recalculate();
 }
 
 void ClimbDescentTab::setAircraftProfile(const AeroCore::AircraftProfile& profile, bool resetProfileBounds)
 {
+    m_profile = profile;
+    if (resetProfileBounds) {
+        applyDescentPreset();
+        return;
+    }
     {
-        QSignalBlocker b1(m_initialAltSpin), b2(m_targetAltSpin), b3(m_verticalSpeedSpin), b4(m_gsSpin);
-        m_verticalSpeedSpin->setValue(profile.descent_rate_fpm);
-        if (resetProfileBounds) {
-            m_initialAltSpin->setValue(profile.typical_cruise_alt_ft);
-            const double targetAlt = profile.is_piston ? 1000.0 : 3000.0;
-            m_targetAltSpin->setValue(std::min(targetAlt, std::max(0.0, profile.typical_cruise_alt_ft - 1000.0)));
-
-            // Mean descent TAS (~85% of cruise TAS for jets, ~92% for piston/turboprop)
-            const auto atmo = AeroCore::AtmosphereModel::calculate(profile.typical_cruise_alt_ft, 0.0);
-            const double cruiseTas = profile.typical_cruise_mach * atmo.speed_of_sound_kts;
-            const double meanFactor = profile.is_piston ? 0.92 : 0.85;
-            m_gsSpin->setValue(std::clamp(std::round(cruiseTas * meanFactor), 30.0, 2000.0));
+        QSignalBlocker b3(m_verticalSpeedSpin);
+        const bool isClimb = (m_targetAltSpin && m_initialAltSpin && m_targetAltSpin->value() > m_initialAltSpin->value());
+        const double vs = isClimb ? m_profile.climb_rate_fpm : m_profile.descent_rate_fpm;
+        if (vs > 0.0 && m_verticalSpeedSpin) {
+            m_verticalSpeedSpin->setValue(std::clamp(vs, 100.0, 15000.0));
         }
     }
     recalculate();
@@ -164,8 +249,8 @@ void ClimbDescentTab::restoreState(double initialAltFt, double targetAltFt, doub
 {
     {
         QSignalBlocker b1(m_initialAltSpin), b2(m_targetAltSpin), b3(m_verticalSpeedSpin), b4(m_gsSpin);
-        m_initialAltSpin->setValue(std::clamp(initialAltFt, -1500.0, 60000.0));
-        m_targetAltSpin->setValue(std::clamp(targetAltFt, -1500.0, 60000.0));
+        m_initialAltSpin->setValue(std::clamp(initialAltFt, -1500.0, 65000.0));
+        m_targetAltSpin->setValue(std::clamp(targetAltFt, -1500.0, 65000.0));
         m_verticalSpeedSpin->setValue(std::clamp(verticalSpeedFpm, 100.0, 15000.0));
         m_gsSpin->setValue(std::clamp(gsKts, 30.0, 2000.0));
     }

@@ -10,6 +10,7 @@
 
 #include "AeroCore/FlightEnvelope.h"
 #include "Widgets/AviationIcons.h"
+#include "Widgets/ThemeManager.h"
 
 class HighAltitudeTab;
 class WindNavTab;
@@ -35,6 +36,7 @@ protected:
 
 private slots:
     void onProfileSelected(int index);
+    void onThemeSelected(int index);
     void onViewFlightBriefing();
     void onResetDefaults();
     void onShowDisclaimerDialog();
@@ -43,7 +45,7 @@ private:
     static constexpr int BRIEFING_TAB_INDEX = 8;
 
     void setupUI();
-    void setupStyling();
+    void applyTheme(const ThemePalette& pal);
     void populateProfiles();
     void updateTabIcons();
     void updateBriefingHeaderButton();
@@ -53,9 +55,11 @@ private:
     void saveSettings() const;
 
     QTabWidget* m_tabs = nullptr;
+    std::vector<QString> m_tabIconPaths;
     std::vector<AviationIcons::TabIconSet> m_tabIcons;
     int m_hoveredTabIndex = -1;
     QComboBox* m_profileCombo = nullptr;
+    QComboBox* m_themeCombo = nullptr;
     QLabel* m_aircraftInfoBadge = nullptr;
     QPushButton* m_briefingBtn = nullptr;
     QIcon m_briefingBtnIconNormal;

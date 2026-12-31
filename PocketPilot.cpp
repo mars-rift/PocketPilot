@@ -15,6 +15,7 @@
 #include "AeroCore/NavigationCore.h"
 #include "AeroCore/Version.h"
 
+#include <QtWidgets/QAbstractItemView>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QMessageBox>
@@ -22,6 +23,7 @@
 #include <QtWidgets/QTabBar>
 #include <QtWidgets/QVBoxLayout>
 #include <QtGui/QCloseEvent>
+#include <QtGui/QFontMetrics>
 #include <QtGui/QHoverEvent>
 #include <QtGui/QIcon>
 #include <QtGui/QMouseEvent>
@@ -34,6 +36,41 @@
 #include <algorithm>
 #include <cmath>
 
+namespace {
+
+void configureCleanComboBox(QComboBox* combo, int minClosedWidth, int maxClosedCap)
+{
+    if (!combo) return;
+
+    QFont f1 = combo->font();
+    f1.setBold(true);
+    QFont f2(QStringLiteral("Segoe UI"));
+    f2.setPointSizeF(9.5);
+    f2.setBold(true);
+    const QFontMetrics fm1(f1);
+    const QFontMetrics fm2(f2);
+
+    int maxTextW = 0;
+    for (int i = 0; i < combo->count(); ++i) {
+        const QString txt = combo->itemText(i);
+        maxTextW = std::max(maxTextW, std::max(fm1.horizontalAdvance(txt), fm2.horizontalAdvance(txt)));
+    }
+
+    const int popupWidth = std::max(minClosedWidth, maxTextW + 52);
+    if (QAbstractItemView* view = combo->view()) {
+        view->setTextElideMode(Qt::ElideNone);
+        view->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        view->setMinimumWidth(popupWidth);
+    }
+
+    const int idealClosed = std::clamp(maxTextW + 54, minClosedWidth, maxClosedCap);
+    combo->setMinimumWidth(minClosedWidth);
+    combo->setMaximumWidth(idealClosed);
+    combo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+}
+
+} // namespace
+
 PocketPilot::PocketPilot(QWidget* parent)
     : QMainWindow(parent)
 {
@@ -44,9 +81,10 @@ PocketPilot::PocketPilot(QWidget* parent)
     }
 
     setupUI();
-    setupStyling();
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, &PocketPilot::applyTheme);
     {
         QScopedValueRollback<bool> guard(m_suppressLiveBriefing, true);
+        applyTheme(ThemeManager::currentPalette());
         populateProfiles();
         loadSettings();
     }
@@ -56,348 +94,28 @@ PocketPilot::PocketPilot(QWidget* parent)
 
 PocketPilot::~PocketPilot() = default;
 
-void PocketPilot::setupStyling()
+void PocketPilot::applyTheme(const ThemePalette& pal)
 {
-    const QString style = R"(
-        QMainWindow {
-            background-color: #12151b;
-        }
-        QDialog, QMessageBox {
-            background-color: #12151b;
-            color: #dce4f0;
-        }
-        QMessageBox QLabel {
-            color: #dce4f0;
-        }
-        QWidget {
-            color: #dce4f0;
-            font-family: 'Segoe UI', 'SF Pro Display', Roboto, sans-serif;
-            font-size: 9.5pt;
-        }
-        QWidget#telemetryCard {
-            background-color: #10141c;
-            border: 1px solid #253040;
-            border-radius: 6px;
-        }
-        QTabWidget::pane {
-            border: 1px solid #232b38;
-            background-color: #161b24;
-            border-radius: 6px;
-            top: -1px;
-        }
-        QTabBar::tab {
-            background-color: #1c232f;
-            color: #8fa0b5;
-            padding: 8px 5px;
-            border-top-left-radius: 6px;
-            border-top-right-radius: 6px;
-            border: 1px solid #232b38;
-            border-bottom: none;
-            margin-right: 1px;
-            font-size: 9pt;
-            font-weight: bold;
-        }
-        QTabBar::tab:selected {
-            background-color: #161b24;
-            color: #00d2ff;
-            border-top: 3px solid #00d2ff;
-        }
-        QTabBar::tab:hover:!selected {
-            background-color: #242c3b;
-            color: #c5d4e8;
-        }
-        QTabBar QToolButton {
-            background-color: #1c232f;
-            color: #00d2ff;
-            border: 1px solid #283344;
-            border-radius: 4px;
-            margin: 2px;
-        }
-        QTabBar QToolButton:hover {
-            background-color: #242c3b;
-            border-color: #00d2ff;
-        }
-        QTabBar QToolButton:disabled {
-            color: #4b5a70;
-            border-color: #1e2633;
-        }
-        QGroupBox {
-            background-color: #181f2b;
-            border: 1px solid #283344;
-            border-radius: 8px;
-            margin-top: 14px;
-            font-weight: bold;
-            color: #00d2ff;
-            padding: 12px 8px 8px 8px;
-        }
-        QGroupBox::title {
-            subcontrol-origin: margin;
-            subcontrol-position: top left;
-            left: 12px;
-            padding: 0 6px;
-            background-color: #181f2b;
-        }
-        QLabel {
-            color: #b0c0d4;
-            background: transparent;
-            border: none;
-        }
-        QCheckBox {
-            color: #b0c0d4;
-            font-weight: bold;
-            spacing: 6px;
-        }
-        QCheckBox::indicator {
-            width: 15px;
-            height: 15px;
-            border: 1px solid #313e52;
-            border-radius: 3px;
-            background-color: #10141c;
-        }
-        QCheckBox::indicator:checked {
-            background-color: #00d2ff;
-            border-color: #00d2ff;
-        }
-        QComboBox, QLineEdit {
-            background-color: #10141c;
-            border: 1px solid #313e52;
-            border-radius: 5px;
-            padding: 5px 8px;
-            color: #00ffc8;
-            font-weight: bold;
-            selection-background-color: #00d2ff;
-            selection-color: #10141c;
-        }
-        QComboBox:focus, QLineEdit:focus {
-            border: 1px solid #00d2ff;
-            background-color: #131924;
-        }
-        QDoubleSpinBox, QSpinBox {
-            background-color: #10141c;
-            border: 1px solid #313e52;
-            border-radius: 5px;
-            padding-top: 4px;
-            padding-bottom: 4px;
-            padding-left: 6px;
-            padding-right: 22px;
-            color: #00ffc8;
-            font-weight: bold;
-            selection-background-color: #00d2ff;
-            selection-color: #10141c;
-            min-height: 22px;
-        }
-        QDoubleSpinBox:focus, QSpinBox:focus {
-            border: 1px solid #00d2ff;
-            background-color: #131924;
-        }
-        QDoubleSpinBox:disabled, QSpinBox:disabled {
-            color: #5e7087;
-            background-color: #141923;
-            border-color: #222c3c;
-        }
-        QDoubleSpinBox::up-button, QSpinBox::up-button {
-            subcontrol-origin: border;
-            subcontrol-position: top right;
-            width: 20px;
-            height: 14px;
-            border-left: 1px solid #313e52;
-            border-bottom: 1px solid #313e52;
-            border-top-right-radius: 4px;
-            background-color: #1c2534;
-        }
-        QDoubleSpinBox::up-button:hover, QSpinBox::up-button:hover {
-            background-color: #00d2ff;
-        }
-        QDoubleSpinBox::up-button:pressed, QSpinBox::up-button:pressed {
-            background-color: #0099cc;
-        }
-        QDoubleSpinBox::up-arrow, QSpinBox::up-arrow {
-            width: 7px;
-            height: 5px;
-            border-left: 4px solid transparent;
-            border-right: 4px solid transparent;
-            border-bottom: 5px solid #00d2ff;
-        }
-        QDoubleSpinBox::down-button, QSpinBox::down-button {
-            subcontrol-origin: border;
-            subcontrol-position: bottom right;
-            width: 20px;
-            height: 14px;
-            border-left: 1px solid #313e52;
-            border-bottom-right-radius: 4px;
-            background-color: #1c2534;
-        }
-        QDoubleSpinBox::down-button:hover, QSpinBox::down-button:hover {
-            background-color: #00d2ff;
-        }
-        QDoubleSpinBox::down-button:pressed, QSpinBox::down-button:pressed {
-            background-color: #0099cc;
-        }
-        QDoubleSpinBox::down-arrow, QSpinBox::down-arrow {
-            width: 7px;
-            height: 5px;
-            border-left: 4px solid transparent;
-            border-right: 4px solid transparent;
-            border-top: 5px solid #00d2ff;
-        }
-        QComboBox::drop-down {
-            border: none;
-            width: 20px;
-        }
-        QComboBox QAbstractItemView {
-            background-color: #181f2b;
-            color: #dce4f0;
-            selection-background-color: #00d2ff;
-            selection-color: #10141c;
-            border: 1px solid #313e52;
-        }
-        QSlider::groove:horizontal {
-            height: 6px;
-            background: #232d3d;
-            border-radius: 3px;
-        }
-        QSlider::sub-page:horizontal {
-            background: #00d2ff;
-            border-radius: 3px;
-        }
-        QSlider::handle:horizontal {
-            background: #ffffff;
-            border: 2px solid #00d2ff;
-            width: 16px;
-            margin-top: -6px;
-            margin-bottom: -6px;
-            border-radius: 8px;
-        }
-        QPushButton {
-            background-color: #1d2736;
-            color: #00d2ff;
-            border: 1px solid #00d2ff;
-            border-radius: 5px;
-            padding: 6px 12px;
-            font-weight: bold;
-        }
-        QPushButton:hover {
-            background-color: #00d2ff;
-            color: #10141c;
-        }
-        QPushButton:pressed {
-            background-color: #0099cc;
-            color: #10141c;
-        }
-        QPushButton#primaryActionBtn {
-            background-color: #00d2ff;
-            color: #0f141d;
-            border: none;
-            border-radius: 4px;
-            padding: 6px 14px;
-            font-weight: bold;
-        }
-        QPushButton#primaryActionBtn:hover {
-            background-color: #33dcff;
-            color: #0f141d;
-        }
-        QPushButton#primaryActionBtn:pressed {
-            background-color: #00b4e6;
-            color: #0f141d;
-        }
-        QPushButton#primaryActionBtn:disabled {
-            background-color: #16242f;
-            color: #00ffc8;
-            border: 1px solid #1f5c52;
-        }
-        QPushButton#subtleHeaderBtn {
-            background-color: #18202c;
-            color: #9cb2cc;
-            border: 1px solid #2b384b;
-            border-radius: 4px;
-            padding: 5px 10px;
-            font-weight: bold;
-            font-size: 8.5pt;
-        }
-        QPushButton#subtleHeaderBtn:hover {
-            border-color: #00d2ff;
-            color: #dce4f0;
-            background-color: #202a3a;
-        }
-        QTextEdit {
-            background-color: #10141c;
-            border: 1px solid #283344;
-            border-radius: 6px;
-            color: #c5d4e8;
-            font-family: 'Consolas', 'Courier New', monospace;
-            padding: 8px;
-        }
-        QScrollArea {
-            border: none;
-            background-color: transparent;
-        }
-        QScrollArea > QWidget > QWidget {
-            background-color: transparent;
-        }
-        QAbstractScrollArea::corner {
-            background-color: transparent;
-            border: none;
-        }
-        QScrollBar:vertical {
-            background-color: #10141c;
-            width: 10px;
-            margin: 2px 0px 2px 0px;
-            border: 1px solid #1e2633;
-            border-radius: 5px;
-        }
-        QScrollBar::handle:vertical {
-            background-color: #2c3a4f;
-            min-height: 28px;
-            border-radius: 4px;
-            margin: 1px;
-        }
-        QScrollBar::handle:vertical:hover {
-            background-color: #00d2ff;
-        }
-        QScrollBar::handle:vertical:pressed {
-            background-color: #0099cc;
-        }
-        QScrollBar::add-line:vertical,
-        QScrollBar::sub-line:vertical {
-            height: 0px;
-            border: none;
-            background: none;
-        }
-        QScrollBar::add-page:vertical,
-        QScrollBar::sub-page:vertical {
-            background: none;
-        }
-        QScrollBar:horizontal {
-            background-color: #10141c;
-            height: 10px;
-            margin: 0px 2px 0px 2px;
-            border: 1px solid #1e2633;
-            border-radius: 5px;
-        }
-        QScrollBar::handle:horizontal {
-            background-color: #2c3a4f;
-            min-width: 28px;
-            border-radius: 4px;
-            margin: 1px;
-        }
-        QScrollBar::handle:horizontal:hover {
-            background-color: #00d2ff;
-        }
-        QScrollBar::handle:horizontal:pressed {
-            background-color: #0099cc;
-        }
-        QScrollBar::add-line:horizontal,
-        QScrollBar::sub-line:horizontal {
-            width: 0px;
-            border: none;
-            background: none;
-        }
-        QScrollBar::add-page:horizontal,
-        QScrollBar::sub-page:horizontal {
-            background: none;
-        }
-    )";
-    setStyleSheet(style);
+    setStyleSheet(ThemeManager::buildStyleSheet(pal));
+
+    m_tabIcons.clear();
+    m_tabIcons.reserve(m_tabIconPaths.size());
+    for (const QString& iconPath : m_tabIconPaths) {
+        m_tabIcons.push_back(AviationIcons::makeTabIconSet(iconPath, pal));
+    }
+    updateTabIcons();
+
+    m_briefingBtnIconNormal = AviationIcons::themedSvgIcon(
+        QStringLiteral(":/resources/icons/action_briefing.svg"), pal.onPrimary, pal.onPrimary);
+    m_briefingBtnIconActive = AviationIcons::themedSvgIcon(
+        QStringLiteral(":/resources/icons/action_briefing.svg"), pal.secondary, pal.secondary);
+    updateBriefingHeaderButton();
+
+    UiHelpers::refreshTelemetryCards(this, pal);
+
+    if (!m_suppressLiveBriefing) {
+        generateFlightBriefing();
+    }
 }
 
 void PocketPilot::setupUI()
@@ -410,61 +128,70 @@ void PocketPilot::setupUI()
     QWidget* central = new QWidget(this);
     setCentralWidget(central);
     QVBoxLayout* mainLayout = new QVBoxLayout(central);
-    mainLayout->setContentsMargins(12, 10, 12, 8);
+    mainLayout->setContentsMargins(10, 10, 10, 8);
     mainLayout->setSpacing(8);
 
-    // Top Header / Profile Bar
+    // Top Header / Profile & Theme Bar (compact budget fits cleanly at 1040 px minimum width)
     QHBoxLayout* headerLayout = new QHBoxLayout();
-    headerLayout->setSpacing(8);
+    headerLayout->setSpacing(6);
 
     QLabel* iconLabel = new QLabel(this);
     QPixmap iconPix(":/resources/app_icon.png");
     if (!iconPix.isNull()) {
-        iconLabel->setPixmap(iconPix.scaled(34, 34, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        iconLabel->setPixmap(iconPix.scaled(30, 30, Qt::KeepAspectRatio, Qt::SmoothTransformation));
     }
     headerLayout->addWidget(iconLabel);
 
     QLabel* appLogo = new QLabel("POCKETPILOT", this);
-    appLogo->setStyleSheet("color: #00d2ff; font-size: 13.5pt; font-weight: bold; letter-spacing: 1.5px;");
+    appLogo->setObjectName("appLogoLabel");
     headerLayout->addWidget(appLogo);
 
-    headerLayout->addSpacing(10);
-
-    QLabel* profLabel = new QLabel("Aircraft Profile:", this);
-    profLabel->setStyleSheet("font-weight: bold; color: #8fa0b5;");
-    headerLayout->addWidget(profLabel);
+    headerLayout->addSpacing(4);
 
     m_profileCombo = new QComboBox(this);
-    m_profileCombo->setMinimumWidth(220);
+    m_profileCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_profileCombo->setMinimumContentsLength(20);
+    m_profileCombo->setToolTip("Active Aircraft Performance Profile");
     connect(m_profileCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &PocketPilot::onProfileSelected);
-    headerLayout->addWidget(m_profileCombo);
+    headerLayout->addWidget(m_profileCombo, 100);
 
     m_aircraftInfoBadge = new QLabel(this);
-    m_aircraftInfoBadge->setStyleSheet("background-color: #1c2432; color: #00ffc8; padding: 4px 10px; border-radius: 4px; font-weight: bold; border: 1px solid #2a374a;");
+    m_aircraftInfoBadge->setObjectName("aircraftInfoBadge");
     headerLayout->addWidget(m_aircraftInfoBadge);
 
-    headerLayout->addStretch();
+    headerLayout->addStretch(1);
 
-    QPushButton* resetBtn = new QPushButton("Reset Defaults", this);
+    QLabel* themeLabel = new QLabel("Theme:", this);
+    themeLabel->setObjectName("headerFieldLabel");
+    headerLayout->addWidget(themeLabel);
+
+    m_themeCombo = new QComboBox(this);
+    m_themeCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_themeCombo->setMinimumContentsLength(16);
+    m_themeCombo->setToolTip("Select application color theme");
+    for (const auto& pal : ThemeManager::allThemes()) {
+        m_themeCombo->addItem(pal.displayName, static_cast<int>(pal.id));
+    }
+    configureCleanComboBox(m_themeCombo, 165, 260);
+    connect(m_themeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &PocketPilot::onThemeSelected);
+    headerLayout->addWidget(m_themeCombo, 50);
+
+    QPushButton* resetBtn = new QPushButton("Reset", this);
     resetBtn->setObjectName("subtleHeaderBtn");
     resetBtn->setToolTip("Reset all tabs to default values for the selected aircraft profile");
     connect(resetBtn, &QPushButton::clicked, this, &PocketPilot::onResetDefaults);
     headerLayout->addWidget(resetBtn);
 
-    QPushButton* infoBtn = new QPushButton("Reference Notice", this);
+    QPushButton* infoBtn = new QPushButton("Notice", this);
     infoBtn->setObjectName("subtleHeaderBtn");
     infoBtn->setToolTip("View non-certified aviation reference & modeling disclaimer");
     connect(infoBtn, &QPushButton::clicked, this, &PocketPilot::onShowDisclaimerDialog);
     headerLayout->addWidget(infoBtn);
 
-    m_briefingBtnIconNormal = AviationIcons::themedSvgIcon(":/resources/icons/action_briefing.svg", "#0F141D", "#0F141D");
-    m_briefingBtnIconActive = AviationIcons::themedSvgIcon(":/resources/icons/action_briefing.svg", "#00FFC8", "#00FFC8");
-
     m_briefingBtn = new QPushButton("View Briefing", this);
     m_briefingBtn->setObjectName("primaryActionBtn");
-    m_briefingBtn->setMinimumWidth(148);
+    m_briefingBtn->setMinimumWidth(124);
     m_briefingBtn->setToolTip("Open the live Flight Briefing & Log tab");
-    m_briefingBtn->setIcon(m_briefingBtnIconNormal);
     m_briefingBtn->setIconSize(QSize(16, 16));
     connect(m_briefingBtn, &QPushButton::clicked, this, &PocketPilot::onViewFlightBriefing);
     headerLayout->addWidget(m_briefingBtn);
@@ -503,6 +230,9 @@ void PocketPilot::setupUI()
     };
     m_flightPlanTab->setWindGsProvider(windGsProvider);
     m_climbDescentTab->setWindGsProvider(windGsProvider);
+    m_e6bWheelTab->setFlightPlanProviders(
+        [this]() { return m_flightPlanTab ? m_flightPlanTab->groundSpeedKts() : 0.0; },
+        [this]() { return m_flightPlanTab ? m_flightPlanTab->fuelFlowRate() : 0.0; });
 
     connect(m_highAltTab, &HighAltitudeTab::probeRecoveryChanged, this, [this](double r) {
         if (m_airspeedLabTab) m_airspeedLabTab->setProbeRecovery(r, false);
@@ -550,10 +280,14 @@ void PocketPilot::setupUI()
         { m_converterLogTab, "Converter && Log",      ":/resources/icons/tab_converter_log.svg" }
     };
 
+    m_tabIconPaths.clear();
     m_tabIcons.clear();
+    m_tabIconPaths.reserve(sizeof(tabDefs) / sizeof(tabDefs[0]));
     m_tabIcons.reserve(sizeof(tabDefs) / sizeof(tabDefs[0]));
     for (const auto& def : tabDefs) {
-        m_tabIcons.push_back(AviationIcons::makeTabIconSet(QString::fromLatin1(def.iconPath)));
+        const QString iconPath = QString::fromLatin1(def.iconPath);
+        m_tabIconPaths.push_back(iconPath);
+        m_tabIcons.push_back(AviationIcons::makeTabIconSet(iconPath));
         m_tabs->addTab(def.page, m_tabIcons.back().normal, QString::fromLatin1(def.label));
     }
 
@@ -575,7 +309,7 @@ void PocketPilot::setupUI()
         "Reference & training tool only — NOT certified for primary flight navigation. "
         "Aircraft profiles reflect nominal mid-cruise weights; verify all performance against approved AFM/POH/FCOM.",
         this);
-    disclaimerBar->setStyleSheet("color: #6b7d94; font-size: 8pt; padding: 1px 4px;");
+    disclaimerBar->setObjectName("disclaimerFooterLabel");
     disclaimerBar->setAlignment(Qt::AlignCenter);
     mainLayout->addWidget(disclaimerBar);
 }
@@ -613,12 +347,12 @@ void PocketPilot::updateAircraftBadge()
     if (!m_aircraftInfoBadge) return;
     QString badge;
     if (!m_activeProfile.has_mach_limit || m_activeProfile.is_piston) {
-        badge = QString("VNE: %1 kt | Ceiling: %2 ft | VS1: %3 kt")
+        badge = QString("VNE %1 kt | Ceil %2 ft | VS1 %3 kt")
             .arg(static_cast<int>(m_activeProfile.vmo_kts))
             .arg(static_cast<int>(m_activeProfile.service_ceiling_ft))
             .arg(static_cast<int>(m_activeProfile.vs1_kts));
     } else {
-        badge = QString("VMO: %1 kt | MMO: M%2 | Ceiling: FL%3 | VS1: %4 kt")
+        badge = QString("VMO %1 kt | M%2 | FL%3 | VS1 %4 kt")
             .arg(static_cast<int>(m_activeProfile.vmo_kts))
             .arg(m_activeProfile.mmo, 0, 'f', 2)
             .arg(static_cast<int>(m_activeProfile.service_ceiling_ft / 100.0))
@@ -661,8 +395,9 @@ void PocketPilot::populateProfiles()
     QSignalBlocker blocker(m_profileCombo);
     m_profileCombo->clear();
     for (const auto& p : m_presets) {
-        m_profileCombo->addItem(QString::fromStdString(p.name + " (" + p.category + ")"));
+        m_profileCombo->addItem(QString::fromStdString(p.name + " — " + p.category));
     }
+    configureCleanComboBox(m_profileCombo, 200, 460);
     if (!m_presets.empty()) {
         const int defaultIdx = static_cast<int>(std::min<size_t>(3, m_presets.size() - 1));
         m_profileCombo->setCurrentIndex(defaultIdx);
@@ -678,7 +413,7 @@ void PocketPilot::onProfileSelected(int index)
 
     {
         QScopedValueRollback<bool> guard(m_suppressLiveBriefing, true);
-        if (m_highAltTab) m_highAltTab->setAircraftProfile(m_activeProfile);
+        if (m_highAltTab) m_highAltTab->setAircraftProfile(m_activeProfile, true);
         if (m_flightPlanTab) m_flightPlanTab->setAircraftProfile(m_activeProfile, true);
         if (m_climbDescentTab) m_climbDescentTab->setAircraftProfile(m_activeProfile, true);
     }
@@ -686,6 +421,13 @@ void PocketPilot::onProfileSelected(int index)
     if (m_tabs && m_tabs->currentIndex() == BRIEFING_TAB_INDEX) {
         generateFlightBriefing();
     }
+}
+
+void PocketPilot::onThemeSelected(int index)
+{
+    if (!m_themeCombo || index < 0) return;
+    const auto themeId = static_cast<ThemeId>(m_themeCombo->itemData(index).toInt());
+    ThemeManager::instance().setTheme(themeId);
 }
 
 void PocketPilot::onResetDefaults()
@@ -710,13 +452,23 @@ void PocketPilot::onShowDisclaimerDialog()
     const QString ver = QCoreApplication::applicationVersion().isEmpty()
         ? QStringLiteral(POCKETPILOT_VERSION_STR)
         : QCoreApplication::applicationVersion();
-    QMessageBox::information(
-        this,
-        "PocketPilot — Operational Reference Notice",
-        QString("<b>PocketPilot v%1</b><br/><br/>").arg(ver.toHtmlEscaped()) +
+    const auto& pal = ThemeManager::currentPalette();
+
+    QMessageBox msgBox(this);
+    msgBox.setWindowTitle("PocketPilot — Operational Reference Notice");
+    msgBox.setWindowIcon(windowIcon());
+    msgBox.setTextFormat(Qt::RichText);
+
+    const QIcon noticeIcon = AviationIcons::themedSvgIcon(
+        QStringLiteral(":/resources/icons/notice_info.svg"), pal.primary, pal.accent);
+    msgBox.setIconPixmap(noticeIcon.pixmap(QSize(48, 48), devicePixelRatioF()));
+
+    msgBox.setText(
+        QString("<p style='font-size:11.5pt; font-weight:bold; color:%1; margin-top:0px; margin-bottom:10px;'>PocketPilot v%2</p>")
+            .arg(pal.primary, ver.toHtmlEscaped()) +
         "PocketPilot is an engineering, training, and flight-planning reference workbench. "
         "It is <b>not certified by the FAA, EASA, or any aviation authority</b> for primary flight navigation or operational dispatch.<br/><br/>"
-        "<b>Modeling Assumptions:</b>"
+        + QString("<b style='color:%1;'>Modeling Assumptions:</b>").arg(pal.secondary) +
         "<ul>"
         "<li>Atmosphere follows ICAO Doc 7488 / USSA-1976 (0–32 km geopotential domain).</li>"
         "<li>True Altitude uses ICAO Doc 8168 (PANS-OPS) hydrostatic integration from the configured QNH station elevation, with classic E6-B ratio shown for reference.</li>"
@@ -725,6 +477,9 @@ void PocketPilot::onShowDisclaimerDialog()
         "</ul>"
         "Always verify operational performance against the aircraft's approved AFM, POH, or FCOM.<br/><br/>"
         "Licensed under the <b>GNU General Public License v3.0 (GPL-3.0)</b>. Provided without warranty of any kind.");
+    msgBox.setStandardButtons(QMessageBox::Ok);
+    msgBox.setDefaultButton(QMessageBox::Ok);
+    msgBox.exec();
 }
 
 void PocketPilot::onViewFlightBriefing()
@@ -777,26 +532,34 @@ void PocketPilot::generateFlightBriefing()
     const auto hold = m_runwayHoldTab->currentHoldingResult();
 
     const QString unit = m_activeProfile.is_pph ? "lbs" : "gal";
+    const auto& pal = ThemeManager::currentPalette();
 
     QString envStatus = "NORMAL ENVELOPE";
-    if (opState.is_above_coffin_corner) envStatus = "<span style='color:#ff4444;'>ABOVE COFFIN CORNER</span>";
-    else if (opState.is_in_stall) envStatus = (loadFactor > 1.05)
-        ? "<span style='color:#ff4444;'>LOW-SPEED BUFFET</span>"
-        : "<span style='color:#ff4444;'>STALL REGIME</span>";
-    else if (opState.is_overspeed) envStatus = "<span style='color:#ff4444;'>OVERSPEED</span>";
-    else if (opState.is_coffin_corner_warning) envStatus = "<span style='color:#ffaa00;'>COFFIN CORNER CAUTION</span>";
+    if (opState.is_above_coffin_corner) {
+        envStatus = QString("<span style='color:%1;'>ABOVE COFFIN CORNER</span>").arg(pal.danger);
+    } else if (opState.is_in_stall) {
+        envStatus = QString("<span style='color:%1;'>%2</span>")
+            .arg(pal.danger)
+            .arg((loadFactor > 1.05) ? "LOW-SPEED BUFFET" : "STALL REGIME");
+    } else if (opState.is_overspeed) {
+        envStatus = QString("<span style='color:%1;'>OVERSPEED</span>").arg(pal.danger);
+    } else if (opState.is_coffin_corner_warning) {
+        envStatus = QString("<span style='color:%1;'>COFFIN CORNER CAUTION</span>").arg(pal.caution);
+    } else if (opState.is_above_service_ceiling) {
+        envStatus = QString("<span style='color:%1;'>ABOVE SERVICE CEILING</span>").arg(pal.caution);
+    }
 
     const QDateTime nowUtc = QDateTime::currentDateTimeUtc();
 
     QString html;
-    html += "<h2 style='color: #00d2ff;'>✈ POCKETPILOT FLIGHT BRIEFING</h2>";
+    html += QString("<h2 style='color: %1;'>✈ POCKETPILOT FLIGHT BRIEFING</h2>").arg(pal.primary);
     html += QString("<p><b>Live Updated:</b> %1 UTC | <b>Aircraft:</b> %2 (%3)</p>")
         .arg(nowUtc.toString("yyyy-MM-dd HH:mm:ss"))
         .arg(QString::fromStdString(m_activeProfile.name).toHtmlEscaped())
         .arg(QString::fromStdString(m_activeProfile.category).toHtmlEscaped());
-    html += "<hr style='border: 1px solid #283344;'/>";
+    html += QString("<hr style='border: 1px solid %1;'/>").arg(pal.border);
 
-    html += "<h3 style='color: #00ffc8;'>1. Atmospheric &amp; High-Altitude State</h3><ul>";
+    html += QString("<h3 style='color: %1;'>1. Atmospheric &amp; High-Altitude State</h3><ul>").arg(pal.secondary);
     html += QString("<li><b>Flight Level:</b> FL%1 (%2 ft) | <b>Envelope (%3g):</b> %4</li>")
         .arg(static_cast<int>(std::round(alt / 100.0)))
         .arg(static_cast<int>(std::round(alt)))
@@ -812,7 +575,7 @@ void PocketPilot::generateFlightBriefing()
         .arg(atmo.pressure_hpa, 0, 'f', 1).arg(atmo.density_ratio_sigma, 0, 'f', 4).arg(aero.speed_of_sound_kts, 0, 'f', 1);
     html += "</ul>";
 
-    html += "<h3 style='color: #ffaa00;'>2. Airspeed &amp; Aerodynamic Calibration</h3><ul>";
+    html += QString("<h3 style='color: %1;'>2. Airspeed &amp; Aerodynamic Calibration</h3><ul>").arg(pal.accent);
     html += QString("<li><b>CAS / EAS / TAS:</b> %1 KT / %2 KT / %3 KT</li>")
         .arg(aero.cas_kts, 0, 'f', 1).arg(aero.eas_kts, 0, 'f', 1).arg(aero.tas_kts, 0, 'f', 1);
     html += QString("<li><b>Mach Number:</b> M %1 | <b>Comp. Error:</b> %2 KT (f = %3)</li>")
@@ -829,7 +592,7 @@ void PocketPilot::generateFlightBriefing()
     }
     html += "</ul>";
 
-    html += "<h3 style='color: #00d2ff;'>3. Wind Triangle &amp; TVMDC Navigation (Wind Tab)</h3><ul>";
+    html += QString("<h3 style='color: %1;'>3. Wind Triangle &amp; TVMDC Navigation (Wind Tab)</h3><ul>").arg(pal.primary);
     if (nav.valid) {
         html += QString("<li><b>True Course (TC):</b> %1 | <b>TAS:</b> %2 KT | <b>True Heading (TH):</b> %3 (WCA %4°)</li>")
             .arg(QString::fromStdString(AeroCore::NavigationCore::formatHeading(tc)))
@@ -848,14 +611,15 @@ void PocketPilot::generateFlightBriefing()
             .arg(nav.headwind_kts >= 0.0 ? "HW" : "TW").arg(std::abs(nav.headwind_kts), 0, 'f', 1)
             .arg(nav.crosswind_kts >= 0.0 ? "R-XW" : "L-XW").arg(std::abs(nav.crosswind_kts), 0, 'f', 1);
     } else {
-        html += QString("<li><b>True Course:</b> %1 | <b>TAS:</b> %2 KT | <b>Status:</b> <span style='color:#ff4444;'>%3</span></li>")
+        html += QString("<li><b>True Course:</b> %1 | <b>TAS:</b> %2 KT | <b>Status:</b> <span style='color:%3;'>%4</span></li>")
             .arg(QString::fromStdString(AeroCore::NavigationCore::formatHeading(tc)))
             .arg(wtTas, 0, 'f', 1)
+            .arg(pal.danger)
             .arg(QString::fromStdString(nav.error_message));
     }
     html += "</ul>";
 
-    html += "<h3 style='color: #00ff9d;'>4. Flight Planning &amp; Fuel (Flight Plan Tab)</h3><ul>";
+    html += QString("<h3 style='color: %1;'>4. Flight Planning &amp; Fuel (Flight Plan Tab)</h3><ul>").arg(pal.safe);
     html += QString("<li><b>Leg Distance:</b> %1 NM @ <b>GS %2 KT</b> | <b>ETE:</b> %3</li>")
         .arg(dist, 0, 'f', 1).arg(fpGs, 0, 'f', 1)
         .arg(QString::fromStdString(AeroCore::NavigationCore::formatTime(fuel.leg_time_minutes)));
@@ -863,14 +627,19 @@ void PocketPilot::generateFlightBriefing()
         .arg(fuel.leg_fuel_used, 0, 'f', 1).arg(unit)
         .arg(static_cast<int>(std::round(resMins))).arg(fuel.reserve_fuel, 0, 'f', 1)
         .arg(fuel.total_fuel_required, 0, 'f', 1);
+    const QString fuelStatusHtml = fuel.is_fuel_sufficient
+        ? (fuel.is_reserve_violated
+            ? QString("<span style='color:%1;'>RESERVE VIOLATED</span>").arg(pal.caution)
+            : QStringLiteral("SUFFICIENT"))
+        : QString("<span style='color:%1;'>EXHAUSTED</span>").arg(pal.danger);
     html += QString("<li><b>Remaining at Dest:</b> %1 %2 (%3) | <b>Endurance:</b> %4 | <b>Safe Range:</b> %5 NM</li>")
         .arg(fuel.remaining_fuel, 0, 'f', 1).arg(unit)
-        .arg(fuel.is_fuel_sufficient ? (fuel.is_reserve_violated ? "<span style='color:#ffaa00;'>RESERVE VIOLATED</span>" : "SUFFICIENT") : "<span style='color:#ff4444;'>EXHAUSTED</span>")
+        .arg(fuelStatusHtml)
         .arg(QString::fromStdString(AeroCore::NavigationCore::formatTime(fuel.endurance_minutes)))
         .arg(fuel.safe_range_nm, 0, 'f', 0);
     html += "</ul>";
 
-    html += "<h3 style='color: #d090ff;'>5. Altimetry, Vertical Profile, Runway &amp; Holding</h3><ul>";
+    html += QString("<h3 style='color: %1;'>5. Altimetry, Vertical Profile, Runway &amp; Holding</h3><ul>").arg(pal.tertiary);
     html += QString("<li><b>Altimetry (Station %1 ft):</b> Ind %2 ft | PA %3 ft | DA %4 ft | <b>ICAO True %5 ft</b> (E6-B ref %6 ft)</li>")
         .arg(static_cast<int>(std::round(stElev)))
         .arg(static_cast<int>(std::round(indAlt)))
@@ -903,7 +672,7 @@ void PocketPilot::generateFlightBriefing()
         .arg(rwy.crosswind_kts, 0, 'f', 1)
         .arg(gustPart)
         .arg(rwyLimit, 0, 'f', 0)
-        .arg(peakXw > rwyLimit ? "<span style='color:#ff4444;'>EXCEEDED</span>" : "WITHIN LIMIT");
+        .arg(peakXw > rwyLimit ? QString("<span style='color:%1;'>EXCEEDED</span>").arg(pal.danger) : QStringLiteral("WITHIN LIMIT"));
 
     html += QString("<li><b>Holding Entry:</b> Inbound %1 (%2) | Heading %3 → <b>%4</b></li>")
         .arg(QString::fromStdString(AeroCore::NavigationCore::formatHeading(hold.inbound_course_deg)))
@@ -912,8 +681,8 @@ void PocketPilot::generateFlightBriefing()
         .arg(QString::fromStdString(hold.entry_name));
     html += "</ul>";
 
-    html += "<hr style='border: 1px solid #283344;'/>";
-    html += "<p style='color: #7d90a8; font-size: 8.5pt;'><i>Reference &amp; training computation only — not certified for primary flight navigation. Verify all limits and performance against approved AFM/POH/FCOM documentation.</i></p>";
+    html += QString("<hr style='border: 1px solid %1;'/>").arg(pal.border);
+    html += QString("<p style='color: %1; font-size: 8.5pt;'><i>Reference &amp; training computation only — not certified for primary flight navigation. Verify all limits and performance against approved AFM/POH/FCOM documentation.</i></p>").arg(pal.textMuted);
 
     m_converterLogTab->setBriefingHtml(html, nowUtc);
 }
@@ -924,6 +693,16 @@ void PocketPilot::loadSettings()
 
     if (settings.contains("window/geometry")) {
         restoreGeometry(settings.value("window/geometry").toByteArray());
+    }
+
+    if (settings.contains("ui/theme")) {
+        const ThemeId savedTheme = ThemeManager::themeFromKey(settings.value("ui/theme").toString());
+        if (m_themeCombo) {
+            QSignalBlocker b(m_themeCombo);
+            const int idx = m_themeCombo->findData(static_cast<int>(savedTheme));
+            if (idx >= 0) m_themeCombo->setCurrentIndex(idx);
+        }
+        ThemeManager::instance().setTheme(savedTheme);
     }
 
     if (!settings.contains("profileIndex")) {
@@ -941,7 +720,7 @@ void PocketPilot::loadSettings()
     const double savedRecovery = settings.value("highAlt/probeRecovery", 0.98).toDouble();
 
     if (m_highAltTab) {
-        m_highAltTab->setAircraftProfile(m_activeProfile);
+        m_highAltTab->setAircraftProfile(m_activeProfile, false);
         m_highAltTab->restoreState(
             settings.value("highAlt/altitudeFt", m_activeProfile.typical_cruise_alt_ft).toDouble(),
             settings.value("highAlt/speedMode", 0).toInt(),
@@ -1006,6 +785,7 @@ void PocketPilot::loadSettings()
     }
 
     if (m_climbDescentTab) {
+        m_climbDescentTab->setAircraftProfile(m_activeProfile, false);
         if (settings.contains("climbDescent/initialAlt")) {
             m_climbDescentTab->restoreState(
                 settings.value("climbDescent/initialAlt", m_activeProfile.typical_cruise_alt_ft).toDouble(),
@@ -1046,6 +826,7 @@ void PocketPilot::saveSettings() const
 {
     QSettings settings;
     settings.setValue("window/geometry", saveGeometry());
+    settings.setValue("ui/theme", ThemeManager::themeToKey(ThemeManager::instance().currentThemeId()));
     if (m_profileCombo) settings.setValue("profileIndex", m_profileCombo->currentIndex());
     if (m_tabs) settings.setValue("activeTab", m_tabs->currentIndex());
 

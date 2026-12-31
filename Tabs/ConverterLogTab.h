@@ -4,6 +4,7 @@
 #include <QtCore/QString>
 #include <QtWidgets/QDoubleSpinBox>
 #include <QtWidgets/QLabel>
+#include <QtWidgets/QPushButton>
 #include <QtWidgets/QTextEdit>
 #include <QtWidgets/QWidget>
 
@@ -21,6 +22,8 @@ signals:
 
 private:
     void setupUI();
+    void updateActionButtonIcons();
+    void updateStatusLabelStyle();
     void onExportBriefing();
     void onCopyBriefing();
     void updateSpeedFromKts(double kts, QDoubleSpinBox* skipSpin = nullptr);
@@ -49,9 +52,14 @@ private:
     QDoubleSpinBox* m_literSpin = nullptr;
     QDoubleSpinBox* m_avgasLbsSpin = nullptr;
     QDoubleSpinBox* m_jetALbsSpin = nullptr;
+    QDoubleSpinBox* m_avgasKgSpin = nullptr;
+    QDoubleSpinBox* m_jetAKgSpin = nullptr;
 
+    QPushButton* m_exportBtn = nullptr;
+    QPushButton* m_copyBtn = nullptr;
     QTextEdit* m_briefingText = nullptr;
     QLabel* m_statusLabel = nullptr;
+    bool m_statusIsSuccess = false;
     QString m_briefingHtml;
     QDateTime m_lastUpdatedUtc;
 };

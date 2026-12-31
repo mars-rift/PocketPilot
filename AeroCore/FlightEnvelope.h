@@ -7,23 +7,30 @@
 
 namespace AeroCore {
 
+enum class PropulsionType {
+    Piston = 0,
+    Turboprop = 1,
+    Turbofan = 2
+};
+
 struct AircraftProfile {
     std::string name;
     std::string category;
-    double vs0_kts;               // Stall speed landing config at sea level (CAS kts)
-    double vs1_kts;               // Stall speed clean config at sea level (CAS kts)
-    double vmo_kts;               // Max operating speed / VNE (CAS kts)
-    double mmo;                   // Max operating Mach number (0.0 if VNE-only / non-Mach-limited)
-    double service_ceiling_ft;    // Certified service ceiling (ft)
-    double typical_cruise_alt_ft; // Typical cruise altitude (ft)
-    double typical_cruise_mach;   // Typical cruise Mach
-    double fuel_flow_cruise;      // Fuel flow in GPH or PPH
-    bool is_piston;               // True if naturally aspirated piston aircraft
-    bool is_pph;                  // True if fuel flow is in PPH (lbs/hr), False if GPH
-    double fuel_capacity;         // Total usable fuel (Gal or lbs)
-    double climb_rate_fpm;        // Initial climb rate (FPM)
-    double descent_rate_fpm;      // Typical descent rate (FPM)
-    bool has_mach_limit = true;   // False for subsonic GA VNE-only aircraft without MMO
+    double vs0_kts = 0.0;               // Stall speed landing config at sea level (CAS kts)
+    double vs1_kts = 0.0;               // Stall speed clean config at sea level (CAS kts)
+    double vmo_kts = 0.0;               // Max operating speed / VNE (CAS kts)
+    double mmo = 0.0;                   // Max operating Mach number (0.0 if VNE-only / non-Mach-limited)
+    double service_ceiling_ft = 0.0;    // Certified service ceiling (ft)
+    double typical_cruise_alt_ft = 0.0; // Typical cruise altitude (ft)
+    double typical_cruise_mach = 0.0;   // Typical cruise Mach
+    double fuel_flow_cruise = 0.0;      // Fuel flow in GPH or PPH
+    bool is_piston = false;             // True if naturally aspirated piston aircraft
+    bool is_pph = false;                // True if fuel flow is in PPH (lbs/hr), False if GPH
+    double fuel_capacity = 0.0;         // Total usable fuel (Gal or lbs)
+    double climb_rate_fpm = 0.0;        // Initial climb rate (FPM)
+    double descent_rate_fpm = 0.0;      // Typical descent rate (FPM)
+    bool has_mach_limit = true;         // False for subsonic GA VNE-only aircraft without MMO
+    PropulsionType propulsion = PropulsionType::Turbofan;
 };
 
 struct EnvelopePoint {
@@ -54,10 +61,12 @@ struct AircraftOperatingState {
     double total_speed_window_kts = 0.0;
     double crossover_alt_ft = 0.0;
     double coffin_corner_alt_ft = 0.0;
+    double service_ceiling_ft = 0.0;
     bool has_crossover = true;
     bool has_coffin_corner = true;
     bool is_in_stall = false;
     bool is_overspeed = false;
+    bool is_above_service_ceiling = false; // current_alt_ft > profile.service_ceiling_ft
     bool is_coffin_corner_warning = false; // Window <= 30 kts (including at/above coffin corner)
     bool is_above_coffin_corner = false;   // Window <= 0 kts (stall >= limit)
 };

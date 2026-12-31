@@ -128,6 +128,8 @@ if(POCKETPILOT_BUILD_GUI)
         Tabs/ConverterLogTab.cpp
         Widgets/AviationIcons.h
         Widgets/AviationIcons.cpp
+        Widgets/ThemeManager.h
+        Widgets/ThemeManager.cpp
         Widgets/AtmosphereChartWidget.h
         Widgets/AtmosphereChartWidget.cpp
         Widgets/FlightEnvelopeWidget.h

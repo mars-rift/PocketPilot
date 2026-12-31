@@ -39,19 +39,19 @@ void HighAltitudeTab::setupUI()
     QGridLayout* gInputs = new QGridLayout(inputGroup);
     gInputs->setSpacing(8);
 
-    // Row 0: Altitude (SpinBox + Slider)
+    // Row 0: Altitude (SpinBox + Slider, FL0 - FL650)
     gInputs->addWidget(new QLabel("Flight Altitude (ft / FL):"), 0, 0);
     m_altSpin = new QDoubleSpinBox(inputGroup);
-    m_altSpin->setRange(0.0, 60000.0);
+    m_altSpin->setRange(0.0, 65000.0);
     m_altSpin->setDecimals(0);
     m_altSpin->setSingleStep(500.0);
-    m_altSpin->setValue(35000.0);
+    m_altSpin->setValue(37000.0);
     m_altSpin->setSuffix(" ft");
     gInputs->addWidget(m_altSpin, 0, 1);
 
     m_altSlider = new QSlider(Qt::Horizontal, inputGroup);
-    m_altSlider->setRange(0, 600);
-    m_altSlider->setValue(350);
+    m_altSlider->setRange(0, 650);
+    m_altSlider->setValue(370);
     gInputs->addWidget(m_altSlider, 0, 2, 1, 2);
 
     connect(m_altSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double val) {
@@ -147,30 +147,30 @@ void HighAltitudeTab::setupUI()
     QGridLayout* gCards = new QGridLayout(telemetryGroup);
     gCards->setSpacing(6);
 
-    m_casLabel = UiHelpers::createTelemetryCard("CALIBRATED AIRSPEED (CAS)", "-- kt", "#66e0ff", gCards, 0, 0).value;
-    m_tasLabel = UiHelpers::createTelemetryCard("TRUE AIRSPEED (TAS)", "-- kt", "#00d2ff", gCards, 0, 1).value;
-    m_easLabel = UiHelpers::createTelemetryCard("EQUIVALENT AIRSPEED (EAS)", "-- kt", "#00ffc8", gCards, 0, 2).value;
+    m_casLabel = UiHelpers::createTelemetryCard("CALIBRATED AIRSPEED (CAS)", "-- kt", CardRole::SoftPrimary, gCards, 0, 0).value;
+    m_tasLabel = UiHelpers::createTelemetryCard("TRUE AIRSPEED (TAS)", "-- kt", CardRole::Primary, gCards, 0, 1).value;
+    m_easLabel = UiHelpers::createTelemetryCard("EQUIVALENT AIRSPEED (EAS)", "-- kt", CardRole::Secondary, gCards, 0, 2).value;
 
-    m_machLabel = UiHelpers::createTelemetryCard("MACH NUMBER (M)", "-- M", "#ffaa00", gCards, 1, 0).value;
-    m_speedOfSoundLabel = UiHelpers::createTelemetryCard("SPEED OF SOUND (a)", "-- kt", "#d090ff", gCards, 1, 1).value;
-    m_compErrorLabel = UiHelpers::createTelemetryCard("COMP. DIVERGENCE / f", "-- kt", "#ff8080", gCards, 1, 2).value;
+    m_machLabel = UiHelpers::createTelemetryCard("MACH NUMBER (M)", "-- M", CardRole::Accent, gCards, 1, 0).value;
+    m_speedOfSoundLabel = UiHelpers::createTelemetryCard("SPEED OF SOUND (a)", "-- kt", CardRole::Tertiary, gCards, 1, 1).value;
+    m_compErrorLabel = UiHelpers::createTelemetryCard("COMP. DIVERGENCE / f", "-- kt", CardRole::Coral, gCards, 1, 2).value;
 
-    m_satLabel = UiHelpers::createTelemetryCard("STATIC AIR TEMP (SAT)", "-- °C", "#80c0ff", gCards, 2, 0).value;
-    m_tatLabel = UiHelpers::createTelemetryCard("TOTAL AIR TEMP (TAT)", "-- °C", "#ff6080", gCards, 2, 1).value;
-    m_ramRiseLabel = UiHelpers::createTelemetryCard("RAM TEMP RISE (ΔT)", "+-- °C", "#ffaa00", gCards, 2, 2).value;
+    m_satLabel = UiHelpers::createTelemetryCard("STATIC AIR TEMP (SAT)", "-- °C", CardRole::SoftPrimary, gCards, 2, 0).value;
+    m_tatLabel = UiHelpers::createTelemetryCard("TOTAL AIR TEMP (TAT)", "-- °C", CardRole::Rose, gCards, 2, 1).value;
+    m_ramRiseLabel = UiHelpers::createTelemetryCard("RAM TEMP RISE (ΔT)", "+-- °C", CardRole::Accent, gCards, 2, 2).value;
 
-    m_pressureLabel = UiHelpers::createTelemetryCard("AMBIENT PRESSURE (P)", "-- hPa", "#b0c4de", gCards, 3, 0).value;
-    m_densityLabel = UiHelpers::createTelemetryCard("DENSITY RATIO (σ)", "--", "#00ff9d", gCards, 3, 1).value;
-    auto propCard = UiHelpers::createTelemetryCard("TURBINE THRUST RATIO", "-- %", "#ffaa00", gCards, 3, 2);
+    m_pressureLabel = UiHelpers::createTelemetryCard("AMBIENT PRESSURE (P)", "-- hPa", CardRole::Neutral, gCards, 3, 0).value;
+    m_densityLabel = UiHelpers::createTelemetryCard("DENSITY RATIO (σ)", "--", CardRole::Positive, gCards, 3, 1).value;
+    auto propCard = UiHelpers::createTelemetryCard("TURBOFAN THRUST RATIO", "-- %", CardRole::Accent, gCards, 3, 2);
     m_thrustTitleLabel = propCard.title;
     m_thrustRatioLabel = propCard.value;
 
-    m_dynPressLabel = UiHelpers::createTelemetryCard("DYNAMIC PRESSURE (q)", "-- PSF", "#00d2ff", gCards, 4, 0).value;
-    m_impactPressLabel = UiHelpers::createTelemetryCard("IMPACT PRESSURE (qc)", "-- inHg", "#00ffc8", gCards, 4, 1).value;
-    m_crossoverLabel = UiHelpers::createTelemetryCard("CROSSOVER / COFFIN ALT", "--", "#b0c4de", gCards, 4, 2).value;
+    m_dynPressLabel = UiHelpers::createTelemetryCard("DYNAMIC PRESSURE (q)", "-- PSF", CardRole::Primary, gCards, 4, 0).value;
+    m_impactPressLabel = UiHelpers::createTelemetryCard("IMPACT PRESSURE (qc)", "-- inHg", CardRole::Secondary, gCards, 4, 1).value;
+    m_crossoverLabel = UiHelpers::createTelemetryCard("CROSSOVER / COFFIN ALT", "--", CardRole::Neutral, gCards, 4, 2).value;
 
-    m_buffetMarginLabel = UiHelpers::createTelemetryCard("BUFFET SPEED WINDOW", "-- kt", "#00ff9d", gCards, 5, 0, 1, 2, true).value;
-    m_icingStatusLabel = UiHelpers::createTelemetryCard("AIRFRAME ICING BAND", "CLEAR", "#00ff9d", gCards, 5, 2, 1, 1, true).value;
+    m_buffetMarginLabel = UiHelpers::createTelemetryCard("BUFFET SPEED WINDOW", "-- kt", CardRole::Positive, gCards, 5, 0, 1, 2, true).value;
+    m_icingStatusLabel = UiHelpers::createTelemetryCard("AIRFRAME ICING BAND", "CLEAR", CardRole::Positive, gCards, 5, 2, 1, 1, true).value;
     m_icingStatusLabel->setToolTip("Airframe structural icing temperature band (conditional on visible moisture; does not include engine inlet/carburetor icing up to +10°C/+25°C).");
 
     vLeft->addWidget(telemetryGroup);
@@ -253,60 +253,60 @@ void HighAltitudeTab::onSpeedModeChanged(int newIdx)
     recalculate();
 }
 
-void HighAltitudeTab::setAircraftProfile(const AeroCore::AircraftProfile& profile)
+void HighAltitudeTab::setAircraftProfile(const AeroCore::AircraftProfile& profile, bool resetCruiseState)
 {
     m_profile = profile;
     if (m_envelopeChart) {
         m_envelopeChart->setAircraftProfile(m_profile);
     }
 
-    if (m_altSpin && m_altSlider) {
-        if (m_altSpin->value() > m_profile.service_ceiling_ft ||
-            (m_profile.service_ceiling_ft > 25000.0 && m_altSpin->value() < 15000.0)) {
+    if (resetCruiseState && m_altSpin && m_altSlider && m_speedSpin) {
+        const double targetAlt = std::clamp(m_profile.typical_cruise_alt_ft, m_altSpin->minimum(), m_altSpin->maximum());
+        {
             QSignalBlocker b1(m_altSpin), b2(m_altSlider);
-            m_altSpin->setValue(m_profile.typical_cruise_alt_ft);
-            m_altSlider->setValue(static_cast<int>(std::round(m_profile.typical_cruise_alt_ft / 100.0)));
+            m_altSpin->setValue(targetAlt);
+            m_altSlider->setValue(static_cast<int>(std::round(targetAlt / 100.0)));
         }
-    }
 
-    if (m_speedSpin && m_altSpin) {
-        const double curAlt = m_altSpin->value();
-        const double deltaIsa = m_deltaIsaSpin->value();
-        const double recovery = m_probeRecoverySpin->value();
-        const double curVal = m_speedSpin->value();
-        AeroCore::HighAltitudeAirspeedState curState;
-        if (m_currentSpeedMode == 0) curState = AeroCore::CompressibilityModel::fromCAS(curVal, curAlt, deltaIsa, recovery);
-        else if (m_currentSpeedMode == 1) curState = AeroCore::CompressibilityModel::fromMach(curVal, curAlt, deltaIsa, recovery);
-        else curState = AeroCore::CompressibilityModel::fromTAS(curVal, curAlt, deltaIsa, recovery);
-
-        const auto atmo = AeroCore::AtmosphereModel::calculate(curAlt, deltaIsa);
-        const auto op = AeroCore::FlightEnvelope::evaluateState(m_profile, curAlt, curState, deltaIsa, loadFactorG());
-
+        const double deltaIsa = m_deltaIsaSpin ? m_deltaIsaSpin->value() : 0.0;
+        const double recovery = m_probeRecoverySpin ? m_probeRecoverySpin->value() : 0.98;
+        AeroCore::HighAltitudeAirspeedState cruise = AeroCore::CompressibilityModel::fromMach(
+            m_profile.typical_cruise_mach, targetAlt, deltaIsa, recovery);
+        const auto op = AeroCore::FlightEnvelope::evaluateState(m_profile, targetAlt, cruise, deltaIsa, loadFactorG());
         if (op.is_overspeed || op.is_in_stall) {
-            QSignalBlocker bSpd(m_speedSpin);
-            const double nominalTas = m_profile.typical_cruise_mach * atmo.speed_of_sound_kts;
-            double targetTas = nominalTas;
+            double safeTas = cruise.tas_kts;
             if (op.total_speed_window_kts > 15.0) {
-                targetTas = std::clamp(nominalTas, op.stall_tas_kts + 10.0, op.limit_tas_kts - 5.0);
+                safeTas = std::clamp(cruise.tas_kts, op.stall_tas_kts + 10.0, op.limit_tas_kts - 5.0);
             } else if (op.total_speed_window_kts > 0.0) {
-                targetTas = 0.5 * (op.stall_tas_kts + op.limit_tas_kts);
+                safeTas = 0.5 * (op.stall_tas_kts + op.limit_tas_kts);
             } else {
-                targetTas = std::max(20.0, op.limit_tas_kts);
+                safeTas = std::max(20.0, op.limit_tas_kts);
             }
+            cruise = AeroCore::CompressibilityModel::fromTAS(safeTas, targetAlt, deltaIsa, recovery);
+        }
 
-            const auto targetState = AeroCore::CompressibilityModel::fromTAS(targetTas, curAlt, deltaIsa, recovery);
-            if (m_currentSpeedMode == 0) {
-                m_speedSpin->setValue(std::clamp(targetState.cas_kts, m_speedSpin->minimum(), m_speedSpin->maximum()));
-            } else if (m_currentSpeedMode == 1) {
-                m_speedSpin->setValue(std::clamp(targetState.mach, m_speedSpin->minimum(), m_speedSpin->maximum()));
-            } else {
-                m_speedSpin->setValue(std::clamp(targetState.tas_kts, m_speedSpin->minimum(), m_speedSpin->maximum()));
-            }
+        QSignalBlocker bSpd(m_speedSpin);
+        if (m_currentSpeedMode == 0) {
+            m_speedSpin->setValue(std::clamp(cruise.cas_kts, m_speedSpin->minimum(), m_speedSpin->maximum()));
+        } else if (m_currentSpeedMode == 1) {
+            m_speedSpin->setValue(std::clamp(cruise.mach, m_speedSpin->minimum(), m_speedSpin->maximum()));
+        } else {
+            m_speedSpin->setValue(std::clamp(cruise.tas_kts, m_speedSpin->minimum(), m_speedSpin->maximum()));
         }
     }
 
     if (m_thrustTitleLabel) {
-        m_thrustTitleLabel->setText(m_profile.is_piston ? "PISTON POWER RATIO" : "TURBINE THRUST RATIO");
+        switch (m_profile.propulsion) {
+        case AeroCore::PropulsionType::Piston:
+            m_thrustTitleLabel->setText("PISTON POWER RATIO");
+            break;
+        case AeroCore::PropulsionType::Turboprop:
+            m_thrustTitleLabel->setText("TURBOPROP POWER RATIO");
+            break;
+        case AeroCore::PropulsionType::Turbofan:
+            m_thrustTitleLabel->setText("TURBOFAN THRUST RATIO");
+            break;
+        }
     }
 
     recalculate();
@@ -355,7 +355,17 @@ void HighAltitudeTab::resetDefaults(const AeroCore::AircraftProfile& profile)
         m_textbookOverlayCheck->setChecked(false);
     }
     if (m_thrustTitleLabel) {
-        m_thrustTitleLabel->setText(m_profile.is_piston ? "PISTON POWER RATIO" : "TURBINE THRUST RATIO");
+        switch (m_profile.propulsion) {
+        case AeroCore::PropulsionType::Piston:
+            m_thrustTitleLabel->setText("PISTON POWER RATIO");
+            break;
+        case AeroCore::PropulsionType::Turboprop:
+            m_thrustTitleLabel->setText("TURBOPROP POWER RATIO");
+            break;
+        case AeroCore::PropulsionType::Turbofan:
+            m_thrustTitleLabel->setText("TURBOFAN THRUST RATIO");
+            break;
+        }
     }
     recalculate();
     emit probeRecoveryChanged(0.98);
@@ -367,7 +377,7 @@ void HighAltitudeTab::restoreState(double altFt, int speedMode, double speedVal,
         QSignalBlocker bAlt(m_altSpin), bSld(m_altSlider), bMode(m_speedModeCombo),
             bSpd(m_speedSpin), bIsa(m_deltaIsaSpin), bRec(m_probeRecoverySpin),
             bLf(m_loadFactorCombo), bChk(m_textbookOverlayCheck);
-        const double clampedAlt = std::clamp(altFt, 0.0, 60000.0);
+        const double clampedAlt = std::clamp(altFt, 0.0, 65000.0);
         m_altSpin->setValue(clampedAlt);
         m_altSlider->setValue(static_cast<int>(std::round(clampedAlt / 100.0)));
 
@@ -452,10 +462,16 @@ void HighAltitudeTab::recalculate()
     m_dynPressLabel->setText(QString("%1 PSF (%2 Pa)").arg(state.dynamic_pressure_psf, 0, 'f', 1).arg(state.dynamic_pressure_pa, 0, 'f', 0));
     m_impactPressLabel->setText(QString("%1 inHg (%2 Pa)").arg(state.impact_pressure_inhg, 0, 'f', 2).arg(state.impact_pressure_pa, 0, 'f', 0));
 
-    if (m_profile.is_piston) {
+    switch (m_profile.propulsion) {
+    case AeroCore::PropulsionType::Piston:
         m_thrustRatioLabel->setText(QString("%1 % BHP SL").arg(state.piston_power_ratio * 100.0, 0, 'f', 1));
-    } else {
-        m_thrustRatioLabel->setText(QString("%1 % SL").arg(state.thrust_ratio * 100.0, 0, 'f', 1));
+        break;
+    case AeroCore::PropulsionType::Turboprop:
+        m_thrustRatioLabel->setText(QString("%1 % SHP SL").arg(state.turboprop_power_ratio * 100.0, 0, 'f', 1));
+        break;
+    case AeroCore::PropulsionType::Turbofan:
+        m_thrustRatioLabel->setText(QString("%1 % THR SL").arg(state.thrust_ratio * 100.0, 0, 'f', 1));
+        break;
     }
 
     m_compErrorLabel->setText(QString("%1 KT (f=%2)")
@@ -472,19 +488,22 @@ void HighAltitudeTab::recalculate()
     }
 
     QString regimeTag = "NORMAL";
-    QString marginColor = "#00ff9d";
+    CardRole marginRole = CardRole::Positive;
     if (opState.is_above_coffin_corner) {
         regimeTag = "ABOVE COFFIN";
-        marginColor = "#ff3333";
+        marginRole = CardRole::Danger;
     } else if (opState.is_in_stall) {
         regimeTag = (n > 1.05) ? "LOW BUFFET" : "STALL";
-        marginColor = "#ff3333";
+        marginRole = CardRole::Danger;
     } else if (opState.is_overspeed) {
         regimeTag = "OVERSPEED";
-        marginColor = "#ff3333";
+        marginRole = CardRole::Danger;
     } else if (opState.is_coffin_corner_warning) {
         regimeTag = "COFFIN WARN";
-        marginColor = "#ffaa00";
+        marginRole = CardRole::Caution;
+    } else if (opState.is_above_service_ceiling) {
+        regimeTag = "ABOVE CEILING";
+        marginRole = CardRole::Caution;
     }
 
     m_buffetMarginLabel->setText(QString("%1 (%2g, CLr=%3) | Win: %4 KT (Low %5 | High %6)")
@@ -494,20 +513,20 @@ void HighAltitudeTab::recalculate()
         .arg(static_cast<int>(std::round(opState.total_speed_window_kts)))
         .arg(UiHelpers::formatSigned(opState.low_speed_margin_kts, 0))
         .arg(UiHelpers::formatSigned(opState.high_speed_margin_kts, 0)));
-    UiHelpers::setCardValueColor(m_buffetMarginLabel, marginColor);
+    UiHelpers::setCardValueRole(m_buffetMarginLabel, marginRole);
 
     if (state.icing_risk) {
         m_icingStatusLabel->setText("⚠ IN BAND (-40≤SAT<0, TAT≤2°C; if wet)");
-        UiHelpers::setCardValueColor(m_icingStatusLabel, "#ffaa00");
+        UiHelpers::setCardValueRole(m_icingStatusLabel, CardRole::Caution);
     } else if (state.sat_c >= 0.0) {
         m_icingStatusLabel->setText("✓ CLEAR AIRFRAME (SAT ≥ 0°C)");
-        UiHelpers::setCardValueColor(m_icingStatusLabel, "#00ff9d");
+        UiHelpers::setCardValueRole(m_icingStatusLabel, CardRole::Positive);
     } else if (state.sat_c < -40.0) {
         m_icingStatusLabel->setText("✓ CLEAR AIRFRAME (SAT < -40°C)");
-        UiHelpers::setCardValueColor(m_icingStatusLabel, "#00ff9d");
+        UiHelpers::setCardValueRole(m_icingStatusLabel, CardRole::Positive);
     } else {
         m_icingStatusLabel->setText("✓ CLEAR AIRFRAME (TAT > 2°C)");
-        UiHelpers::setCardValueColor(m_icingStatusLabel, "#00ff9d");
+        UiHelpers::setCardValueRole(m_icingStatusLabel, CardRole::Positive);
     }
 
     if (m_atmoChart) {

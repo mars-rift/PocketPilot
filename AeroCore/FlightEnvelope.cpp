@@ -58,7 +58,8 @@ std::vector<AircraftProfile> FlightEnvelope::getPresets()
             53.0,   // Gal
             730.0,  // Climb FPM
             500.0,  // Descent FPM
-            false   // has_mach_limit
+            false,  // has_mach_limit
+            PropulsionType::Piston
         },
         {
             "Beechcraft King Air 350",
@@ -76,7 +77,8 @@ std::vector<AircraftProfile> FlightEnvelope::getPresets()
             3611.0, // lbs
             1500.0, // Climb FPM
             1200.0, // Descent FPM
-            true    // has_mach_limit
+            true,   // has_mach_limit
+            PropulsionType::Turboprop
         },
         {
             "Cessna Citation CJ4 (Gen2)",
@@ -94,7 +96,8 @@ std::vector<AircraftProfile> FlightEnvelope::getPresets()
             5828.0, // lbs
             3800.0, // Climb FPM
             2000.0, // Descent FPM
-            true    // has_mach_limit
+            true,   // has_mach_limit
+            PropulsionType::Turbofan
         },
         {
             "Boeing 737-800",
@@ -112,7 +115,8 @@ std::vector<AircraftProfile> FlightEnvelope::getPresets()
             46063.0,// lbs
             2500.0, // Climb FPM
             1800.0, // Descent FPM
-            true    // has_mach_limit
+            true,   // has_mach_limit
+            PropulsionType::Turbofan
         },
         {
             "Gulfstream G650ER",
@@ -130,7 +134,8 @@ std::vector<AircraftProfile> FlightEnvelope::getPresets()
             48200.0,// lbs
             4000.0, // Climb FPM
             2500.0, // Descent FPM
-            true    // has_mach_limit
+            true,   // has_mach_limit
+            PropulsionType::Turbofan
         },
         {
             "Learjet 45",
@@ -148,7 +153,8 @@ std::vector<AircraftProfile> FlightEnvelope::getPresets()
             6062.0, // lbs
             3200.0, // Climb FPM
             2000.0, // Descent FPM
-            true    // has_mach_limit
+            true,   // has_mach_limit
+            PropulsionType::Turbofan
         },
         {
             "Airbus A350-1000",
@@ -166,7 +172,8 @@ std::vector<AircraftProfile> FlightEnvelope::getPresets()
             278000.0,// lbs
             2800.0, // Climb FPM
             2000.0, // Descent FPM
-            true    // has_mach_limit
+            true,   // has_mach_limit
+            PropulsionType::Turbofan
         },
         {
             "Boeing 777F",
@@ -184,7 +191,8 @@ std::vector<AircraftProfile> FlightEnvelope::getPresets()
             320800.0,// lbs
             2600.0, // Climb FPM
             1900.0, // Descent FPM
-            true    // has_mach_limit
+            true,   // has_mach_limit
+            PropulsionType::Turbofan
         }
     };
 }
@@ -370,9 +378,11 @@ AircraftOperatingState FlightEnvelope::evaluateState(
     state.has_coffin_corner = (profile.has_mach_limit && profile.mmo > 0.0);
     state.crossover_alt_ft = state.has_crossover ? calculateCrossoverAltitude(profile.vmo_kts, profile.mmo, delta_isa_c) : 0.0;
     state.coffin_corner_alt_ft = state.has_coffin_corner ? calculateCoffinCornerAltitude(profile, delta_isa_c, n) : 0.0;
+    state.service_ceiling_ft = profile.service_ceiling_ft;
 
     state.is_in_stall = (state.current_tas_kts <= state.stall_tas_kts);
     state.is_overspeed = (state.current_tas_kts >= state.limit_tas_kts);
+    state.is_above_service_ceiling = (profile.service_ceiling_ft > 0.0 && altitude_ft > profile.service_ceiling_ft + 0.5);
     state.is_above_coffin_corner = (state.has_coffin_corner && state.total_speed_window_kts <= 0.0);
     state.is_coffin_corner_warning = (state.has_coffin_corner && state.total_speed_window_kts <= 30.0);
 

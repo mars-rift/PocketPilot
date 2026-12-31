@@ -16,6 +16,7 @@ AirspeedLabTab::AirspeedLabTab(QWidget* parent)
     : QWidget(parent)
 {
     setupUI();
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this]() { updateGuideHtml(); });
     recalculate();
 }
 
@@ -44,7 +45,7 @@ void AirspeedLabTab::setupUI()
 
     gIn->addWidget(new QLabel("Pressure Altitude:"), 0, 2);
     m_altSpin = new QDoubleSpinBox(inGroup);
-    m_altSpin->setRange(0.0, 60000.0);
+    m_altSpin->setRange(0.0, 65000.0);
     m_altSpin->setDecimals(0);
     m_altSpin->setSingleStep(1000.0);
     m_altSpin->setValue(35000.0);
@@ -53,7 +54,7 @@ void AirspeedLabTab::setupUI()
 
     gIn->addWidget(new QLabel("Outside Air Temperature (OAT):"), 1, 0);
     m_oatSpin = new QDoubleSpinBox(inGroup);
-    m_oatSpin->setRange(-90.0, 60.0);
+    m_oatSpin->setRange(-95.0, 60.0);
     m_oatSpin->setDecimals(1);
     m_oatSpin->setValue(-54.3);
     m_oatSpin->setSuffix(" °C");
@@ -105,30 +106,37 @@ void AirspeedLabTab::setupUI()
     QGridLayout* gCards = new QGridLayout(cardGroup);
     gCards->setSpacing(6);
 
-    m_casLabel = UiHelpers::createTelemetryCard("1. CALIBRATED AIRSPEED (CAS)", "-- kt", "#00d2ff", gCards, 0, 0).value;
-    m_easLabel = UiHelpers::createTelemetryCard("2. EQUIVALENT AIRSPEED (EAS)", "-- kt", "#00ffc8", gCards, 0, 1).value;
-    m_tasLabel = UiHelpers::createTelemetryCard("3. TRUE AIRSPEED (TAS)", "-- kt", "#ffaa00", gCards, 0, 2).value;
+    m_casLabel = UiHelpers::createTelemetryCard("1. CALIBRATED AIRSPEED (CAS)", "-- kt", CardRole::Primary, gCards, 0, 0).value;
+    m_easLabel = UiHelpers::createTelemetryCard("2. EQUIVALENT AIRSPEED (EAS)", "-- kt", CardRole::Secondary, gCards, 0, 1).value;
+    m_tasLabel = UiHelpers::createTelemetryCard("3. TRUE AIRSPEED (TAS)", "-- kt", CardRole::Accent, gCards, 0, 2).value;
 
-    m_machLabel = UiHelpers::createTelemetryCard("4. MACH NUMBER (M)", "-- M", "#ff40a0", gCards, 1, 0).value;
-    m_dynPressLabel = UiHelpers::createTelemetryCard("DYNAMIC PRESSURE (q)", "-- PSF", "#b0c4de", gCards, 1, 1).value;
-    m_compCorrLabel = UiHelpers::createTelemetryCard("COMPRESSIBILITY ERROR", "-- kt", "#ff8080", gCards, 1, 2).value;
+    m_machLabel = UiHelpers::createTelemetryCard("4. MACH NUMBER (M)", "-- M", CardRole::Rose, gCards, 1, 0).value;
+    m_dynPressLabel = UiHelpers::createTelemetryCard("DYNAMIC PRESSURE (q)", "-- PSF", CardRole::Neutral, gCards, 1, 1).value;
+    m_compCorrLabel = UiHelpers::createTelemetryCard("COMPRESSIBILITY ERROR", "-- kt", CardRole::Coral, gCards, 1, 2).value;
 
-    m_isaDevLabel = UiHelpers::createTelemetryCard("ISA TEMP DEV (ΔISA)", "-- °C", "#80c0ff", gCards, 2, 0).value;
-    m_tatLabel = UiHelpers::createTelemetryCard("TOTAL AIR TEMP (TAT / ΔT)", "-- °C", "#ff6080", gCards, 2, 1).value;
-    m_fcLabel = UiHelpers::createTelemetryCard("COMP. FACTOR (EAS / CAS)", "--", "#00ff9d", gCards, 2, 2).value;
+    m_isaDevLabel = UiHelpers::createTelemetryCard("ISA TEMP DEV (ΔISA)", "-- °C", CardRole::SoftPrimary, gCards, 2, 0).value;
+    m_tatLabel = UiHelpers::createTelemetryCard("TOTAL AIR TEMP (TAT / ΔT)", "-- °C", CardRole::Rose, gCards, 2, 1).value;
+    m_fcLabel = UiHelpers::createTelemetryCard("COMP. FACTOR (EAS / CAS)", "--", CardRole::Positive, gCards, 2, 2).value;
 
     vLayout->addWidget(cardGroup);
 
-    QTextEdit* explText = new QTextEdit(this);
-    explText->setReadOnly(true);
-    explText->setHtml(R"(
-        <h3 style='color: #00d2ff;'>Airspeed Hierarchy in Compressible &amp; Supersonic Flight</h3>
+    m_explText = new QTextEdit(this);
+    m_explText->setReadOnly(true);
+    updateGuideHtml();
+    vLayout->addWidget(m_explText);
+}
+
+void AirspeedLabTab::updateGuideHtml()
+{
+    if (!m_explText) return;
+    const auto& pal = ThemeManager::currentPalette();
+    m_explText->setHtml(QStringLiteral(R"(
+        <h3 style='color: %1;'>Airspeed Hierarchy in Compressible &amp; Supersonic Flight</h3>
         <p><b>Indicated (IAS) → Calibrated (CAS):</b> Corrected for pitot-static installation and instrument position errors (input CAS directly above).</p>
         <p><b>Calibrated (CAS) → Equivalent (EAS):</b> Corrected for adiabatic air compressibility via subsonic isentropic flow (M ≤ 1.0) or the <b>Rayleigh Pitot normal-shock</b> equation (M &gt; 1.0). Dynamic compression makes CAS read higher than EAS at altitude (<i>f</i> = EAS / CAS ≤ 1.0).</p>
         <p><b>Equivalent (EAS) → True (TAS):</b> Corrected for ambient air density ratio <b>σ = ρ / ρ<sub>0</sub></b>: <b>TAS = EAS / √σ</b>.</p>
         <p><b>Mach Number (M):</b> Ratio of true airspeed to local speed of sound: <b>M = TAS / a(T)</b>, where <b>a(T) = √(γ · R · T)</b>.</p>
-    )");
-    vLayout->addWidget(explText);
+    )").arg(pal.primary));
 }
 
 void AirspeedLabTab::setProbeRecovery(double recovery, bool notify)
@@ -156,8 +164,8 @@ void AirspeedLabTab::restoreState(double casKts, double altFt, double oatC, doub
     {
         QSignalBlocker b1(m_casSpin), b2(m_altSpin), b3(m_oatSpin), b4(m_recoverySpin);
         m_casSpin->setValue(std::clamp(casKts, 1.0, 1200.0));
-        m_altSpin->setValue(std::clamp(altFt, 0.0, 60000.0));
-        m_oatSpin->setValue(std::clamp(oatC, -90.0, 60.0));
+        m_altSpin->setValue(std::clamp(altFt, 0.0, 65000.0));
+        m_oatSpin->setValue(std::clamp(oatC, -95.0, 60.0));
         m_recoverySpin->setValue(std::clamp(recovery, 0.70, 1.00));
     }
     recalculate();

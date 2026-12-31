@@ -118,7 +118,7 @@ void FlightPlanTab::setupUI()
     gIn->addWidget(m_fuelOnboardSpin, 2, 1);
 
     QLabel* noteLbl = new QLabel("Note: Cruise-burn estimate only; add taxi, climb, and alternate fuel per AFM/FCOM.", inGroup);
-    noteLbl->setStyleSheet("color: #7d90a8; font-size: 8.5pt;");
+    noteLbl->setObjectName("mutedNoteLabel");
     noteLbl->setWordWrap(true);
     gIn->addWidget(noteLbl, 2, 2, 1, 2);
 
@@ -135,17 +135,17 @@ void FlightPlanTab::setupUI()
     QGridLayout* gRes = new QGridLayout(resGroup);
     gRes->setSpacing(6);
 
-    m_eteLabel = UiHelpers::createTelemetryCard("ESTIMATED TIME ENROUTE (ETE)", "--", "#00d2ff", gRes, 0, 0).value;
-    m_legFuelLabel = UiHelpers::createTelemetryCard("TRIP FUEL BURN", "--", "#ffaa00", gRes, 0, 1).value;
-    m_reserveFuelLabel = UiHelpers::createTelemetryCard("RESERVE FUEL", "--", "#00ffc8", gRes, 0, 2).value;
+    m_eteLabel = UiHelpers::createTelemetryCard("ESTIMATED TIME ENROUTE (ETE)", "--", CardRole::Primary, gRes, 0, 0).value;
+    m_legFuelLabel = UiHelpers::createTelemetryCard("TRIP FUEL BURN", "--", CardRole::Accent, gRes, 0, 1).value;
+    m_reserveFuelLabel = UiHelpers::createTelemetryCard("RESERVE FUEL", "--", CardRole::Secondary, gRes, 0, 2).value;
 
-    m_totalFuelReqLabel = UiHelpers::createTelemetryCard("TOTAL FUEL REQUIRED", "--", "#ff6080", gRes, 1, 0).value;
-    m_remainingFuelLabel = UiHelpers::createTelemetryCard("REMAINING AT DESTINATION", "--", "#00ff9d", gRes, 1, 1).value;
-    m_enduranceLabel = UiHelpers::createTelemetryCard("TOTAL FLIGHT ENDURANCE", "--", "#d090ff", gRes, 1, 2).value;
+    m_totalFuelReqLabel = UiHelpers::createTelemetryCard("TOTAL FUEL REQUIRED", "--", CardRole::Rose, gRes, 1, 0).value;
+    m_remainingFuelLabel = UiHelpers::createTelemetryCard("REMAINING AT DESTINATION", "--", CardRole::Positive, gRes, 1, 1).value;
+    m_enduranceLabel = UiHelpers::createTelemetryCard("TOTAL FLIGHT ENDURANCE", "--", CardRole::Tertiary, gRes, 1, 2).value;
 
-    m_specificRangeLabel = UiHelpers::createTelemetryCard("SPECIFIC RANGE (ECONOMY)", "--", "#b0c4de", gRes, 2, 0).value;
-    m_maxRangeLabel = UiHelpers::createTelemetryCard("MAX RANGE (ZERO RESERVE)", "-- NM", "#00d2ff", gRes, 2, 1).value;
-    m_safeRangeLabel = UiHelpers::createTelemetryCard("SAFE RANGE (WITH RESERVE)", "-- NM", "#00ff9d", gRes, 2, 2).value;
+    m_specificRangeLabel = UiHelpers::createTelemetryCard("SPECIFIC RANGE (ECONOMY)", "--", CardRole::Neutral, gRes, 2, 0).value;
+    m_maxRangeLabel = UiHelpers::createTelemetryCard("MAX RANGE (ZERO RESERVE)", "-- NM", CardRole::Primary, gRes, 2, 1).value;
+    m_safeRangeLabel = UiHelpers::createTelemetryCard("SAFE RANGE (WITH RESERVE)", "-- NM", CardRole::Positive, gRes, 2, 2).value;
 
     vLayout->addWidget(resGroup);
     vLayout->addStretch();
@@ -253,13 +253,13 @@ void FlightPlanTab::recalculate()
     QString remText = QString("%1 %2").arg(plan.remaining_fuel, 0, 'f', 1).arg(unit);
     if (!plan.is_fuel_sufficient) {
         remText += " (EXHAUSTED!)";
-        UiHelpers::setCardValueColor(m_remainingFuelLabel, "#ff3333");
+        UiHelpers::setCardValueRole(m_remainingFuelLabel, CardRole::Danger);
     } else if (plan.is_reserve_violated) {
         remText += " (BELOW RES!)";
-        UiHelpers::setCardValueColor(m_remainingFuelLabel, "#ffaa00");
+        UiHelpers::setCardValueRole(m_remainingFuelLabel, CardRole::Caution);
     } else {
         remText += " (OK)";
-        UiHelpers::setCardValueColor(m_remainingFuelLabel, "#00ff9d");
+        UiHelpers::setCardValueRole(m_remainingFuelLabel, CardRole::Positive);
     }
     m_remainingFuelLabel->setText(remText);
 

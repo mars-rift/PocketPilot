@@ -144,10 +144,16 @@
     <QtMoc Include="Widgets\WindTriangleWidget.h">
       <Filter>Widgets</Filter>
     </QtMoc>
+    <QtMoc Include="Widgets\ThemeManager.h">
+      <Filter>Widgets</Filter>
+    </QtMoc>
     <ClInclude Include="Widgets\AviationIcons.h">
       <Filter>Widgets</Filter>
     </ClInclude>
     <ClCompile Include="Widgets\AviationIcons.cpp">
+      <Filter>Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="Widgets\ThemeManager.cpp">
       <Filter>Widgets</Filter>
     </ClCompile>
     <ClCompile Include="Widgets\AtmosphereChartWidget.cpp">

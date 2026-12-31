@@ -1,4 +1,5 @@
 #include "WindTriangleWidget.h"
+#include "ThemeManager.h"
 #include "../AeroCore/UnitConverter.h"
 #include <QPainter>
 #include <QPainterPath>
@@ -17,6 +18,7 @@ WindTriangleWidget::WindTriangleWidget(QWidget *parent)
     setMinimumSize(340, 340);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     setMouseTracking(true);
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, QOverload<>::of(&QWidget::update));
     m_result = AeroCore::NavigationCore::solveWindTriangle(m_true_course_deg, m_tas_kts, m_wind_dir_deg, m_wind_speed_kts);
 }
 
@@ -44,20 +46,21 @@ void WindTriangleWidget::setResult(const AeroCore::WindTriangleResult& result)
 void WindTriangleWidget::drawCompassRose(QPainter& p, const QPointF& center, double radius)
 {
     p.save();
+    const auto& pal = ThemeManager::currentPalette();
 
     QRadialGradient bgGrad(center, radius);
-    bgGrad.setColorAt(0.0, QColor(22, 27, 36));
-    bgGrad.setColorAt(0.75, QColor(14, 18, 24));
-    bgGrad.setColorAt(1.0, QColor(8, 10, 14));
+    bgGrad.setColorAt(0.0, ThemePalette::color(pal.plotInnerGradCenter));
+    bgGrad.setColorAt(0.75, ThemePalette::color(pal.plotInnerGradMid));
+    bgGrad.setColorAt(1.0, ThemePalette::color(pal.plotInnerGradEdge));
     p.setBrush(bgGrad);
-    p.setPen(QPen(QColor(50, 68, 90), 2));
+    p.setPen(QPen(ThemePalette::color(pal.plotFrame), 2));
     p.drawEllipse(center, radius, radius);
 
-    p.setPen(QPen(QColor(0, 210, 255, 40), 4));
+    p.setPen(QPen(ThemePalette::color(pal.primary, 42), 4));
     p.setBrush(Qt::NoBrush);
     p.drawEllipse(center, radius - 1.0, radius - 1.0);
 
-    p.setPen(QPen(QColor(45, 60, 78, 110), 1, Qt::DashLine));
+    p.setPen(QPen(ThemePalette::color(pal.plotGrid, 130), 1, Qt::DashLine));
     p.drawLine(QPointF(center.x() - radius, center.y()), QPointF(center.x() + radius, center.y()));
     p.drawLine(QPointF(center.x(), center.y() - radius), QPointF(center.x(), center.y() + radius));
 
@@ -74,7 +77,9 @@ void WindTriangleWidget::drawCompassRose(QPainter& p, const QPointF& center, dou
         const bool isTen = (deg % 10 == 0);
 
         const double tickLen = isCardinal ? 12.0 : (isMajor ? 9.0 : (isTen ? 6.0 : 3.0));
-        const QColor tickColor = isCardinal ? QColor(0, 210, 255) : (isMajor ? QColor(170, 195, 220) : QColor(65, 85, 110));
+        const QColor tickColor = isCardinal
+            ? ThemePalette::color(pal.primary)
+            : (isMajor ? ThemePalette::color(pal.textLabel) : ThemePalette::color(pal.plotFrame));
 
         p.setPen(QPen(tickColor, isCardinal ? 2.0 : 1.0));
         p.drawLine(QPointF(center.x() + radius * cosA, center.y() + radius * sinA),
@@ -89,7 +94,7 @@ void WindTriangleWidget::drawCompassRose(QPainter& p, const QPointF& center, dou
             else txt = QString::number(deg / 10);
 
             const double labelRadius = radius - 21.0;
-            p.setPen(isCardinal ? QColor(0, 210, 255) : QColor(150, 175, 200));
+            p.setPen(isCardinal ? ThemePalette::color(pal.primary) : ThemePalette::color(pal.textMuted));
             p.drawText(QRectF(center.x() + labelRadius * cosA - 12.0,
                               center.y() + labelRadius * sinA - 8.0, 24.0, 16.0),
                        Qt::AlignCenter, txt);
@@ -102,6 +107,7 @@ void WindTriangleWidget::drawCompassRose(QPainter& p, const QPointF& center, dou
 void WindTriangleWidget::drawSpeedRings(QPainter& p, const QPointF& center, double radius, double maxSpeed, double scale)
 {
     p.save();
+    const auto& pal = ThemeManager::currentPalette();
 
     double step = 50.0;
     if (maxSpeed <= 30.0) step = 5.0;
@@ -117,11 +123,11 @@ void WindTriangleWidget::drawSpeedRings(QPainter& p, const QPointF& center, doub
         const double r = spd * scale;
         if (r >= radius - 26.0) break;
 
-        p.setPen(QPen(QColor(42, 56, 75, 130), 1, Qt::DashLine));
+        p.setPen(QPen(ThemePalette::color(pal.plotGrid, 150), 1, Qt::DashLine));
         p.setBrush(Qt::NoBrush);
         p.drawEllipse(center, r, r);
 
-        p.setPen(QColor(85, 110, 140, 200));
+        p.setPen(ThemePalette::color(pal.textMuted, 210));
         p.drawText(QRectF(center.x() - 30.0, center.y() - r - 8.0, 60.0, 16.0),
                    Qt::AlignCenter, QString("%1 KT").arg(static_cast<int>(spd)));
     }
@@ -133,6 +139,7 @@ void WindTriangleWidget::drawVector(QPainter& p, const QPointF& start, const QPo
 {
     p.save();
     p.setRenderHint(QPainter::Antialiasing, true);
+    const auto& pal = ThemeManager::currentPalette();
 
     const double len = std::hypot(end.x() - start.x(), end.y() - start.y());
     if (len < 1.0) {
@@ -157,7 +164,7 @@ void WindTriangleWidget::drawVector(QPainter& p, const QPointF& start, const QPo
     p.setBrush(color);
     p.drawPolygon(arrowHead);
 
-    p.setPen(QPen(QColor(10, 14, 20), 1.5));
+    p.setPen(QPen(ThemePalette::color(pal.plotOuterBg), 1.5));
     p.setBrush(color);
     p.drawEllipse(end, 3.5, 3.5);
 
@@ -175,6 +182,7 @@ void WindTriangleWidget::drawAvionicsBadge(
 {
     p.save();
     p.setRenderHint(QPainter::Antialiasing, true);
+    const auto& pal = ThemeManager::currentPalette();
 
     const QFont fontTitle("Segoe UI", 8, QFont::Bold);
     const QFont fontSub("Segoe UI", 8, QFont::DemiBold);
@@ -204,7 +212,7 @@ void WindTriangleWidget::drawAvionicsBadge(
     p.drawEllipse(anchor, 2.5, 2.5);
 
     p.setPen(QPen(QColor(color.red(), color.green(), color.blue(), 210), 1.2));
-    p.setBrush(QColor(12, 16, 24, 245));
+    p.setBrush(ThemePalette::color(pal.plotOverlayBg, 245));
     p.drawRoundedRect(badgeRect, 4.0, 4.0);
 
     QRectF accentBar(badgeRect.left() + 2, badgeRect.top() + 4, 3, badgeRect.height() - 8);
@@ -225,7 +233,7 @@ void WindTriangleWidget::drawAvionicsBadge(
         p.drawText(r1, Qt::AlignCenter, line1);
 
         p.setFont(fontSub);
-        p.setPen(QColor(220, 232, 245));
+        p.setPen(ThemePalette::color(pal.textPrimary));
         p.drawText(r2, Qt::AlignCenter, line2);
     }
 
@@ -236,11 +244,12 @@ void WindTriangleWidget::drawAircraftSymbol(QPainter& p, const QPointF& center, 
 {
     p.save();
     p.setRenderHint(QPainter::Antialiasing, true);
+    const auto& pal = ThemeManager::currentPalette();
     p.translate(center);
     p.rotate(heading_deg);
 
-    p.setPen(QPen(QColor(0, 210, 255, 180), 1.5));
-    p.setBrush(QColor(10, 14, 20, 220));
+    p.setPen(QPen(ThemePalette::color(pal.primary, 185), 1.5));
+    p.setBrush(ThemePalette::color(pal.plotOverlayBg, 225));
     p.drawEllipse(QPointF(0, 0), 7.0, 7.0);
 
     QPainterPath acPath;
@@ -262,12 +271,12 @@ void WindTriangleWidget::drawAircraftSymbol(QPainter& p, const QPointF& center, 
     acPath.lineTo(-1.5, -3.0);
     acPath.closeSubpath();
 
-    p.setPen(QPen(QColor(0, 210, 255), 1.0));
-    p.setBrush(QColor(240, 248, 255));
+    p.setPen(QPen(ThemePalette::color(pal.primary), 1.0));
+    p.setBrush(ThemePalette::color(pal.aircraftFill));
     p.drawPath(acPath);
 
     p.setPen(Qt::NoPen);
-    p.setBrush(QColor(0, 210, 255));
+    p.setBrush(ThemePalette::color(pal.primary));
     p.drawEllipse(QPointF(0, 0), 2.5, 2.5);
 
     p.restore();
@@ -276,21 +285,22 @@ void WindTriangleWidget::drawAircraftSymbol(QPainter& p, const QPointF& center, 
 void WindTriangleWidget::drawBottomLegend(QPainter& p, const QRect& widgetRect)
 {
     p.save();
+    const auto& pal = ThemeManager::currentPalette();
     const int legWidth = std::min(widgetRect.width() - 20, 390);
     const QRectF legRect((widgetRect.width() - legWidth) / 2.0, widgetRect.height() - 28, legWidth, 22);
-    p.setPen(QPen(QColor(40, 52, 70, 180), 1.0));
-    p.setBrush(QColor(12, 16, 24, 225));
+    p.setPen(QPen(ThemePalette::color(pal.plotFrame, 195), 1.0));
+    p.setBrush(ThemePalette::color(pal.plotOverlayBg, 232));
     p.drawRoundedRect(legRect, 4, 4);
 
     p.setFont(QFont("Segoe UI", 7, QFont::Bold));
     const double segW = legWidth / 4.0;
-    p.setPen(QColor(255, 64, 160));
+    p.setPen(ThemePalette::color(pal.vecHeading));
     p.drawText(QRectF(legRect.left(), legRect.top(), segW, 22), Qt::AlignCenter, "■ HDG/TAS");
-    p.setPen(QColor(0, 220, 255));
+    p.setPen(ThemePalette::color(pal.vecTrack));
     p.drawText(QRectF(legRect.left() + segW, legRect.top(), segW, 22), Qt::AlignCenter, "■ TRK/GS");
-    p.setPen(QColor(255, 180, 0));
+    p.setPen(ThemePalette::color(pal.vecWind));
     p.drawText(QRectF(legRect.left() + 2 * segW, legRect.top(), segW, 22), Qt::AlignCenter, "■ WIND");
-    p.setPen(QColor(135, 155, 180));
+    p.setPen(ThemePalette::color(pal.textMuted));
     p.drawText(QRectF(legRect.left() + 3 * segW, legRect.top(), segW, 22), Qt::AlignCenter, "Drag: TC | ⇧: Wnd");
     p.restore();
 }
@@ -298,6 +308,7 @@ void WindTriangleWidget::drawBottomLegend(QPainter& p, const QRect& widgetRect)
 void WindTriangleWidget::drawHUDOverlays(QPainter& p, const QRect& widgetRect)
 {
     p.save();
+    const auto& pal = ThemeManager::currentPalette();
     p.setFont(QFont("Segoe UI", 8, QFont::Bold));
     const QFontMetrics fm(p.font());
 
@@ -311,10 +322,10 @@ void WindTriangleWidget::drawHUDOverlays(QPainter& p, const QRect& widgetRect)
 
     const int wcaWidth = fm.horizontalAdvance(wcaStr) + 18;
     const QRectF wcaRect(10, 10, wcaWidth, 24);
-    p.setPen(QPen(QColor(255, 64, 160, 160), 1.0));
-    p.setBrush(QColor(16, 22, 30, 230));
+    p.setPen(QPen(ThemePalette::color(pal.vecHeading, 175), 1.0));
+    p.setBrush(ThemePalette::color(pal.plotOverlayBg, 232));
     p.drawRoundedRect(wcaRect, 4, 4);
-    p.setPen(QColor(255, 64, 160));
+    p.setPen(ThemePalette::color(pal.vecHeading));
     p.drawText(wcaRect, Qt::AlignCenter, wcaStr);
 
     // Top-Right Badge: Wind Components or CALM
@@ -331,10 +342,10 @@ void WindTriangleWidget::drawHUDOverlays(QPainter& p, const QRect& widgetRect)
 
     const int windCompWidth = fm.horizontalAdvance(windCompStr) + 18;
     const QRectF windCompRect(widgetRect.width() - windCompWidth - 10, 10, windCompWidth, 24);
-    p.setPen(QPen(QColor(255, 180, 0, 160), 1.0));
-    p.setBrush(QColor(16, 22, 30, 230));
+    p.setPen(QPen(ThemePalette::color(pal.vecWind, 175), 1.0));
+    p.setBrush(ThemePalette::color(pal.plotOverlayBg, 232));
     p.drawRoundedRect(windCompRect, 4, 4);
-    p.setPen(QColor(255, 180, 0));
+    p.setPen(ThemePalette::color(pal.vecWind));
     p.drawText(windCompRect, Qt::AlignCenter, windCompStr);
 
     p.restore();
@@ -345,8 +356,9 @@ void WindTriangleWidget::paintEvent(QPaintEvent * /*event*/)
 {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
+    const auto& pal = ThemeManager::currentPalette();
 
-    p.fillRect(rect(), QColor(16, 20, 26));
+    p.fillRect(rect(), ThemePalette::color(pal.plotOuterBg));
 
     const int size = std::min(width(), height());
     const double radius = std::max(80.0, (size / 2.0) - 28.0);
@@ -360,10 +372,10 @@ void WindTriangleWidget::paintEvent(QPaintEvent * /*event*/)
         p.setFont(errFont);
         const int errW = std::min(width() - 32, QFontMetrics(errFont).horizontalAdvance(err) + 28);
         const QRectF errRect(center.x() - errW / 2.0, center.y() - 22.0, errW, 44.0);
-        p.setPen(QPen(QColor(255, 70, 70, 200), 1.5));
-        p.setBrush(QColor(24, 14, 18, 235));
+        p.setPen(QPen(ThemePalette::color(pal.warnBannerBorder, 215), 1.5));
+        p.setBrush(ThemePalette::color(pal.warnBannerDangerBg, 235));
         p.drawRoundedRect(errRect, 6, 6);
-        p.setPen(QColor(255, 95, 95));
+        p.setPen(ThemePalette::color(pal.warnBannerText));
         p.drawText(errRect, Qt::AlignCenter | Qt::TextWordWrap, err);
         drawBottomLegend(p, rect());
         return;
@@ -374,28 +386,32 @@ void WindTriangleWidget::paintEvent(QPaintEvent * /*event*/)
 
     drawSpeedRings(p, center, radius, maxSpeed, scale);
 
-    // Vector 1: Aircraft Heading & TAS (Magenta)
+    // Vector 1: Aircraft Heading & TAS
     const double th_rad = (m_result.true_heading_deg - 90.0) * DEG2RAD;
     const QPointF p_air(center.x() + m_tas_kts * scale * std::cos(th_rad),
                         center.y() + m_tas_kts * scale * std::sin(th_rad));
 
-    // Vector 2: Wind Vector (Amber, blowing TO wind_dir + 180°)
+    // Vector 2: Wind Vector (blowing TO wind_dir + 180°)
     const double wind_to_rad = (m_wind_dir_deg + 180.0 - 90.0) * DEG2RAD;
     const QPointF p_ground(p_air.x() + m_wind_speed_kts * scale * std::cos(wind_to_rad),
                            p_air.y() + m_wind_speed_kts * scale * std::sin(wind_to_rad));
 
-    p.setPen(QPen(QColor(60, 80, 105, 80), 1.0, Qt::DotLine));
+    p.setPen(QPen(ThemePalette::color(pal.plotFrame, 100), 1.0, Qt::DotLine));
     p.drawLine(center, p_air);
     if (m_wind_speed_kts >= 0.05) {
         p.drawLine(p_air, p_ground);
         p.drawLine(center, p_ground);
     }
 
-    drawVector(p, center, p_air, QColor(255, 64, 160), 2.8);
+    const QColor hdgColor = ThemePalette::color(pal.vecHeading);
+    const QColor trkColor = ThemePalette::color(pal.vecTrack);
+    const QColor wndColor = ThemePalette::color(pal.vecWind);
+
+    drawVector(p, center, p_air, hdgColor, 2.8);
     if (m_wind_speed_kts >= 0.05) {
-        drawVector(p, p_air, p_ground, QColor(255, 180, 0), 2.4);
+        drawVector(p, p_air, p_ground, wndColor, 2.4);
     }
-    drawVector(p, center, p_ground, QColor(0, 220, 255), 3.2);
+    drawVector(p, center, p_ground, trkColor, 3.2);
 
     // Outward Badge Positioning
     const QPointF v_air = p_air - center;
@@ -424,12 +440,12 @@ void WindTriangleWidget::paintEvent(QPaintEvent * /*event*/)
     drawAvionicsBadge(p, center + v_air * 0.42, outward_air, 28.0,
                       QString("HDG %1").arg(hdgStr),
                       QString("TAS %1 kt").arg(static_cast<int>(std::round(m_tas_kts))),
-                      QColor(255, 64, 160));
+                      hdgColor);
 
     drawAvionicsBadge(p, center + v_ground * 0.72, outward_ground, 28.0,
                       QString("TRK %1").arg(trkStr),
                       QString("GS %1 kt").arg(static_cast<int>(std::round(m_result.ground_speed_kts))),
-                      QColor(0, 220, 255));
+                      trkColor);
 
     if (m_wind_speed_kts >= 0.05) {
         const QPointF v_wind = p_ground - p_air;
@@ -445,7 +461,7 @@ void WindTriangleWidget::paintEvent(QPaintEvent * /*event*/)
         drawAvionicsBadge(p, mid_wind, outward_wind, 26.0,
                           QString("WIND %1 / %2 kt").arg(wndStr).arg(static_cast<int>(std::round(m_wind_speed_kts))),
                           QString(),
-                          QColor(255, 180, 0));
+                          wndColor);
     }
 
     drawAircraftSymbol(p, center, m_result.true_heading_deg);

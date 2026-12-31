@@ -1,9 +1,9 @@
 ; PocketPilot Windows x64 Setup Installer (Inno Setup 6)
 ; Build via:
-;   ISCC.exe /DAppVersion=2.6.0 /DSourceDir="<abs-portable-dir>" /DOutputDir="<abs-out-dir>" installer\PocketPilot.iss
+;   ISCC.exe /DAppVersion=2.7.0 /DSourceDir="<abs-portable-dir>" /DOutputDir="<abs-out-dir>" installer\PocketPilot.iss
 
 #ifndef AppVersion
-  #define AppVersion "2.6.0"
+  #define AppVersion "2.7.0"
 #endif
 
 #ifndef SourceDir

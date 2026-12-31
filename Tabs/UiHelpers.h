@@ -12,6 +12,7 @@
 #include <cmath>
 
 #include "../AeroCore/NavigationCore.h"
+#include "../Widgets/ThemeManager.h"
 
 namespace UiHelpers {
 
@@ -20,10 +21,43 @@ struct TelemetryCard {
     QLabel* value = nullptr;
 };
 
+// Updates card value color only when the hex actually changes (avoids QSS reparsing during drags)
+inline void setCardValueColor(QLabel* label, const QString& colorHex)
+{
+    if (!label) return;
+    if (label->property("currentColorHex").toString() == colorHex) return;
+    const double fontPt = label->property("baseFontPt").isValid()
+        ? label->property("baseFontPt").toDouble()
+        : 10.5;
+    label->setProperty("currentColorHex", colorHex);
+    label->setStyleSheet(QString("color: %1; font-size: %2pt; font-weight: bold;")
+        .arg(colorHex)
+        .arg(fontPt, 0, 'f', 1));
+}
+
+inline void setCardValueRole(QLabel* label, CardRole role)
+{
+    if (!label) return;
+    label->setProperty("cardRole", static_cast<int>(role));
+    setCardValueColor(label, ThemeManager::roleColorHex(ThemeManager::currentPalette(), role));
+}
+
+inline void refreshTelemetryCards(QWidget* root, const ThemePalette& pal)
+{
+    if (!root) return;
+    const auto labels = root->findChildren<QLabel*>();
+    for (QLabel* lbl : labels) {
+        const QVariant roleVar = lbl->property("cardRole");
+        if (!roleVar.isValid()) continue;
+        const auto role = static_cast<CardRole>(roleVar.toInt());
+        setCardValueColor(lbl, ThemeManager::roleColorHex(pal, role));
+    }
+}
+
 inline TelemetryCard createTelemetryCard(
     const QString& title,
     const QString& initialVal,
-    const QString& colorHex,
+    CardRole role,
     QGridLayout* grid,
     int row,
     int col,
@@ -43,36 +77,18 @@ inline TelemetryCard createTelemetryCard(
     vbox->setSpacing(2);
 
     QLabel *lblTitle = new QLabel(title, card);
-    lblTitle->setStyleSheet(QString("color: #7d90a8; font-size: %1pt; font-weight: bold;")
-        .arg(compact ? 7.5 : 8.0, 0, 'f', 1));
+    lblTitle->setObjectName(compact ? "telemetryCardTitleCompact" : "telemetryCardTitle");
     vbox->addWidget(lblTitle);
 
     QLabel *lblVal = new QLabel(initialVal, card);
     lblVal->setWordWrap(wordWrap);
     const double valFontPt = wordWrap ? 9.0 : (compact ? 10.5 : 11.0);
     lblVal->setProperty("baseFontPt", valFontPt);
-    lblVal->setProperty("currentColorHex", colorHex);
-    lblVal->setStyleSheet(QString("color: %1; font-size: %2pt; font-weight: bold;")
-        .arg(colorHex)
-        .arg(valFontPt, 0, 'f', 1));
+    setCardValueRole(lblVal, role);
     vbox->addWidget(lblVal);
 
     grid->addWidget(card, row, col, rowSpan, colSpan);
     return {lblTitle, lblVal};
-}
-
-// Updates card value color only when the hex actually changes (avoids QSS reparsing during drags)
-inline void setCardValueColor(QLabel* label, const QString& colorHex)
-{
-    if (!label) return;
-    if (label->property("currentColorHex").toString() == colorHex) return;
-    const double fontPt = label->property("baseFontPt").isValid()
-        ? label->property("baseFontPt").toDouble()
-        : 10.5;
-    label->setProperty("currentColorHex", colorHex);
-    label->setStyleSheet(QString("color: %1; font-size: %2pt; font-weight: bold;")
-        .arg(colorHex)
-        .arg(fontPt, 0, 'f', 1));
 }
 
 inline QString formatSigned(double val, int decimals = 1)

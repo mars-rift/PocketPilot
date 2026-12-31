@@ -1,4 +1,5 @@
 #include "AviationIcons.h"
+#include "ThemeManager.h"
 
 #include <QtCore/QByteArray>
 #include <QtCore/QEvent>
@@ -92,6 +93,16 @@ public:
         , m_normalIcon(normalIcon)
         , m_hoverIcon(hoverIcon)
     {
+        setObjectName(QStringLiteral("ppHoverIconFilter"));
+    }
+
+    void setIcons(const QIcon& normalIcon, const QIcon& hoverIcon)
+    {
+        m_normalIcon = normalIcon;
+        m_hoverIcon = hoverIcon;
+        if (m_button) {
+            m_button->setIcon((m_button->isEnabled() && m_button->underMouse()) ? m_hoverIcon : m_normalIcon);
+        }
     }
 
 protected:
@@ -154,19 +165,30 @@ QIcon themedSvgIcon(const QString& resourcePath, const QString& primaryColorHex,
     return QIcon(new SvgIconEngine(svgText.toUtf8()));
 }
 
-TabIconSet makeTabIconSet(const QString& resourcePath)
+TabIconSet makeTabIconSet(const QString& resourcePath, const ThemePalette& palette)
 {
     TabIconSet set;
-    set.normal = themedSvgIcon(resourcePath, QStringLiteral("#8FA0B5"), QStringLiteral("#5E94AE"));
-    set.hover = themedSvgIcon(resourcePath, QStringLiteral("#C5D4E8"), QStringLiteral("#00D2FF"));
-    set.selected = themedSvgIcon(resourcePath, QStringLiteral("#00D2FF"), QStringLiteral("#FFAA00"));
+    set.normal = themedSvgIcon(resourcePath, palette.tabTextNormal, palette.tabIconNormalAccent);
+    set.hover = themedSvgIcon(resourcePath, palette.tabTextHover, palette.primary);
+    set.selected = themedSvgIcon(resourcePath, palette.primary, palette.accent);
     return set;
+}
+
+TabIconSet makeTabIconSet(const QString& resourcePath)
+{
+    return makeTabIconSet(resourcePath, ThemeManager::currentPalette());
 }
 
 void installHoverIcon(QPushButton* button, const QIcon& normalIcon, const QIcon& hoverIcon)
 {
     if (!button) {
         return;
+    }
+    for (QObject* child : button->children()) {
+        if (child && child->objectName() == QLatin1String("ppHoverIconFilter")) {
+            static_cast<HoverIconFilter*>(child)->setIcons(normalIcon, hoverIcon);
+            return;
+        }
     }
     button->setIcon(normalIcon);
     button->installEventFilter(new HoverIconFilter(button, normalIcon, hoverIcon));

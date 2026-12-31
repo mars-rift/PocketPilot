@@ -3,6 +3,7 @@
 #include <QtWidgets/QWidget>
 #include <QtWidgets/QDoubleSpinBox>
 #include <QtWidgets/QLabel>
+#include <QtWidgets/QTextEdit>
 
 #include "../AeroCore/AtmosphereModel.h"
 
@@ -32,12 +33,14 @@ signals:
 
 private:
     void setupUI();
+    void updateGuideHtml();
 
     QDoubleSpinBox* m_indAltSpin = nullptr;
     QDoubleSpinBox* m_stationElevSpin = nullptr;
     QDoubleSpinBox* m_settingInHgSpin = nullptr;
     QDoubleSpinBox* m_settingHpaSpin = nullptr;
     QDoubleSpinBox* m_oatSpin = nullptr;
+    QTextEdit* m_infoBox = nullptr;
     double m_altPressurePa = AeroCore::AtmosphereModel::P0_PA;
 
     QLabel* m_paLabel = nullptr;

@@ -129,6 +129,7 @@
     <QtMoc Include="Widgets\E6BCircularWidget.h" />
     <QtMoc Include="Widgets\RunwayCrosswindWidget.h" />
     <QtMoc Include="Widgets\HoldingPatternWidget.h" />
+    <QtMoc Include="Widgets\ThemeManager.h" />
     <ClInclude Include="AeroCore\AtmosphereModel.h" />
     <ClInclude Include="AeroCore\CompressibilityModel.h" />
     <ClInclude Include="AeroCore\NavigationCore.h" />
@@ -153,6 +154,7 @@
     <ClCompile Include="Tabs\RunwayHoldTab.cpp" />
     <ClCompile Include="Tabs\ConverterLogTab.cpp" />
     <ClCompile Include="Widgets\AviationIcons.cpp" />
+    <ClCompile Include="Widgets\ThemeManager.cpp" />
     <ClCompile Include="Widgets\WindTriangleWidget.cpp" />
     <ClCompile Include="Widgets\AtmosphereChartWidget.cpp" />
     <ClCompile Include="Widgets\FlightEnvelopeWidget.cpp" />

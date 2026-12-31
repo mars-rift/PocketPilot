@@ -122,15 +122,15 @@ void WindNavTab::setupUI()
     for (int c = 0; c < 4; ++c) {
         gResults->setColumnStretch(c, 1);
     }
-    m_wtHdgLabel = UiHelpers::createTelemetryCard("TRUE HDG (TH)", "--°", "#ff40a0", gResults, 0, 0, 1, 1, false, true).value;
-    m_wtMagHdgLabel = UiHelpers::createTelemetryCard("MAG HDG (MH)", "--°", "#ffaa00", gResults, 0, 1, 1, 1, false, true).value;
-    m_wtDevLabel = UiHelpers::createTelemetryCard("DEVIATION (DEV)", "--°", "#b0c4de", gResults, 0, 2, 1, 1, false, true).value;
-    m_wtCompassHdgLabel = UiHelpers::createTelemetryCard("COMPASS (CH)", "--°", "#00ffc8", gResults, 0, 3, 1, 1, false, true).value;
+    m_wtHdgLabel = UiHelpers::createTelemetryCard("TRUE HDG (TH)", "--°", CardRole::Rose, gResults, 0, 0, 1, 1, false, true).value;
+    m_wtMagHdgLabel = UiHelpers::createTelemetryCard("MAG HDG (MH)", "--°", CardRole::Accent, gResults, 0, 1, 1, 1, false, true).value;
+    m_wtDevLabel = UiHelpers::createTelemetryCard("DEVIATION (DEV)", "--°", CardRole::Neutral, gResults, 0, 2, 1, 1, false, true).value;
+    m_wtCompassHdgLabel = UiHelpers::createTelemetryCard("COMPASS (CH)", "--°", CardRole::Secondary, gResults, 0, 3, 1, 1, false, true).value;
 
-    m_wtGsLabel = UiHelpers::createTelemetryCard("GROUND SPD (GS)", "-- kt", "#00d2ff", gResults, 1, 0, 1, 1, false, true).value;
-    m_wtWcaLabel = UiHelpers::createTelemetryCard("WIND CORR (WCA)", "--°", "#d090ff", gResults, 1, 1, 1, 1, false, true).value;
-    m_wtXwLabel = UiHelpers::createTelemetryCard("CROSSWIND", "-- kt", "#b0c4de", gResults, 1, 2, 1, 1, false, true).value;
-    m_wtHwLabel = UiHelpers::createTelemetryCard("HEAD / TAIL", "-- kt", "#ff8080", gResults, 1, 3, 1, 1, false, true).value;
+    m_wtGsLabel = UiHelpers::createTelemetryCard("GROUND SPD (GS)", "-- kt", CardRole::Primary, gResults, 1, 0, 1, 1, false, true).value;
+    m_wtWcaLabel = UiHelpers::createTelemetryCard("WIND CORR (WCA)", "--°", CardRole::Tertiary, gResults, 1, 1, 1, 1, false, true).value;
+    m_wtXwLabel = UiHelpers::createTelemetryCard("CROSSWIND", "-- kt", CardRole::Neutral, gResults, 1, 2, 1, 1, false, true).value;
+    m_wtHwLabel = UiHelpers::createTelemetryCard("HEAD / TAIL", "-- kt", CardRole::Coral, gResults, 1, 3, 1, 1, false, true).value;
     gFwd->addLayout(gResults, 4, 0, 1, 4);
 
     vLeft->addWidget(fwdGroup);
@@ -180,10 +180,10 @@ void WindNavTab::setupUI()
     for (int c = 0; c < 4; ++c) {
         gInvRes->setColumnStretch(c, 1);
     }
-    m_invWindDirLabel = UiHelpers::createTelemetryCard("WIND DIR (FROM)", "--°", "#ffaa00", gInvRes, 0, 0, 1, 1, false, true).value;
-    m_invWindSpeedLabel = UiHelpers::createTelemetryCard("WIND SPEED", "-- kt", "#00d2ff", gInvRes, 0, 1, 1, 1, false, true).value;
-    m_invWindXwLabel = UiHelpers::createTelemetryCard("CROSSWIND", "-- kt", "#b0c4de", gInvRes, 0, 2, 1, 1, false, true).value;
-    m_invWindHwLabel = UiHelpers::createTelemetryCard("HEAD / TAIL", "-- kt", "#ff8080", gInvRes, 0, 3, 1, 1, false, true).value;
+    m_invWindDirLabel = UiHelpers::createTelemetryCard("WIND DIR (FROM)", "--°", CardRole::Accent, gInvRes, 0, 0, 1, 1, false, true).value;
+    m_invWindSpeedLabel = UiHelpers::createTelemetryCard("WIND SPEED", "-- kt", CardRole::Primary, gInvRes, 0, 1, 1, 1, false, true).value;
+    m_invWindXwLabel = UiHelpers::createTelemetryCard("CROSSWIND", "-- kt", CardRole::Neutral, gInvRes, 0, 2, 1, 1, false, true).value;
+    m_invWindHwLabel = UiHelpers::createTelemetryCard("HEAD / TAIL", "-- kt", CardRole::Coral, gInvRes, 0, 3, 1, 1, false, true).value;
     gInv->addLayout(gInvRes, 2, 0, 1, 4);
 
     vLeft->addWidget(invGroup);
@@ -243,10 +243,10 @@ void WindNavTab::setupUI()
     for (int c = 0; c < 4; ++c) {
         gOcRes->setColumnStretch(c, 1);
     }
-    m_ocTeLabel = UiHelpers::createTelemetryCard("TRACK ERR (TE)", "--°", "#ffaa00", gOcRes, 0, 0, 1, 1, false, true).value;
-    m_ocCaLabel = UiHelpers::createTelemetryCard("CLOSING (CA)", "--°", "#d090ff", gOcRes, 0, 1, 1, 1, false, true).value;
-    m_ocTotalCorrLabel = UiHelpers::createTelemetryCard("TOTAL CORR", "--°", "#00d2ff", gOcRes, 0, 2, 1, 1, false, true).value;
-    m_ocNewHdgLabel = UiHelpers::createTelemetryCard("STEER TO FIX", "--°", "#00ff9d", gOcRes, 0, 3, 1, 1, false, true).value;
+    m_ocTeLabel = UiHelpers::createTelemetryCard("TRACK ERR (TE)", "--°", CardRole::Accent, gOcRes, 0, 0, 1, 1, false, true).value;
+    m_ocCaLabel = UiHelpers::createTelemetryCard("CLOSING (CA)", "--°", CardRole::Tertiary, gOcRes, 0, 1, 1, 1, false, true).value;
+    m_ocTotalCorrLabel = UiHelpers::createTelemetryCard("TOTAL CORR", "--°", CardRole::Primary, gOcRes, 0, 2, 1, 1, false, true).value;
+    m_ocNewHdgLabel = UiHelpers::createTelemetryCard("STEER TO FIX", "--°", CardRole::Positive, gOcRes, 0, 3, 1, 1, false, true).value;
     gOc->addLayout(gOcRes, 3, 0, 1, 4);
 
     vLeft->addWidget(ocGroup);
@@ -385,10 +385,10 @@ void WindNavTab::onOffCourseInputsChanged()
         m_ocCaLabel->setText("ERR");
         m_ocTotalCorrLabel->setText("INVALID");
         m_ocNewHdgLabel->setText("--°");
-        UiHelpers::setCardValueColor(m_ocTeLabel, "#ff5555");
-        UiHelpers::setCardValueColor(m_ocCaLabel, "#ff5555");
-        UiHelpers::setCardValueColor(m_ocTotalCorrLabel, "#ff5555");
-        UiHelpers::setCardValueColor(m_ocNewHdgLabel, "#ff5555");
+        UiHelpers::setCardValueRole(m_ocTeLabel, CardRole::Danger);
+        UiHelpers::setCardValueRole(m_ocCaLabel, CardRole::Danger);
+        UiHelpers::setCardValueRole(m_ocTotalCorrLabel, CardRole::Danger);
+        UiHelpers::setCardValueRole(m_ocNewHdgLabel, CardRole::Danger);
         setOcTooltip(QString::fromStdString(res.warning_message));
     } else if (!res.rule_1in60_valid) {
         // State 2: Geometrically feasible, but linear 1-in-60 approximation broke down (CA >= 90° or Total >= 180°)
@@ -398,10 +398,10 @@ void WindNavTab::onOffCourseInputsChanged()
         m_ocCaLabel->setText("N/A");
         m_ocTotalCorrLabel->setText("OUT OF RNG");
         m_ocNewHdgLabel->setText(QString("%1 (TRIG)").arg(trigHdg));
-        UiHelpers::setCardValueColor(m_ocTeLabel, "#ffaa00");
-        UiHelpers::setCardValueColor(m_ocCaLabel, "#ffaa00");
-        UiHelpers::setCardValueColor(m_ocTotalCorrLabel, "#ffaa00");
-        UiHelpers::setCardValueColor(m_ocNewHdgLabel, "#ffaa00");
+        UiHelpers::setCardValueRole(m_ocTeLabel, CardRole::Caution);
+        UiHelpers::setCardValueRole(m_ocCaLabel, CardRole::Caution);
+        UiHelpers::setCardValueRole(m_ocTotalCorrLabel, CardRole::Caution);
+        UiHelpers::setCardValueRole(m_ocNewHdgLabel, CardRole::Caution);
         setOcTooltip(QString::fromStdString(res.warning_message));
     } else {
         // State 1: Normal / Small-angle caution 1-in-60 readout
@@ -411,15 +411,15 @@ void WindNavTab::onOffCourseInputsChanged()
         m_ocTotalCorrLabel->setText(QString("%1%2°").arg(dirPrefix).arg(res.total_heading_correction_deg, 0, 'f', 1));
         m_ocNewHdgLabel->setText(QString::fromStdString(AeroCore::NavigationCore::formatHeading(res.corrected_heading_deg)));
 
-        UiHelpers::setCardValueColor(m_ocTeLabel, "#ffaa00");
-        UiHelpers::setCardValueColor(m_ocCaLabel, "#d090ff");
-        UiHelpers::setCardValueColor(m_ocNewHdgLabel, "#00ff9d");
+        UiHelpers::setCardValueRole(m_ocTeLabel, CardRole::Accent);
+        UiHelpers::setCardValueRole(m_ocCaLabel, CardRole::Tertiary);
+        UiHelpers::setCardValueRole(m_ocNewHdgLabel, CardRole::Positive);
 
         if (res.small_angle_warning) {
-            UiHelpers::setCardValueColor(m_ocTotalCorrLabel, "#ffaa00");
+            UiHelpers::setCardValueRole(m_ocTotalCorrLabel, CardRole::Caution);
             setOcTooltip(QString::fromStdString(res.warning_message));
         } else {
-            UiHelpers::setCardValueColor(m_ocTotalCorrLabel, "#00d2ff");
+            UiHelpers::setCardValueRole(m_ocTotalCorrLabel, CardRole::Primary);
             setOcTooltip(QString("Exact trig: TE %1° + CA %2° = %3° → steer %4")
                 .arg(res.exact_track_error_deg, 0, 'f', 1)
                 .arg(res.exact_closing_angle_deg, 0, 'f', 1)
@@ -431,6 +431,8 @@ void WindNavTab::onOffCourseInputsChanged()
 
 void WindNavTab::onViewDeviationCard()
 {
+    const auto& pal = ThemeManager::currentPalette();
+
     QDialog dlg(this);
     dlg.setWindowTitle("Compass Deviation Card (TVMDC)");
     if (window()) {
@@ -444,8 +446,9 @@ void WindNavTab::onViewDeviationCard()
 
     QFrame* headerCard = new QFrame(&dlg);
     headerCard->setObjectName("devHeaderCard");
-    headerCard->setStyleSheet(
-        "#devHeaderCard { background-color: #181f2b; border: 1px solid #283344; border-radius: 8px; }");
+    headerCard->setStyleSheet(QString(
+        "#devHeaderCard { background-color: %1; border: 1px solid %2; border-radius: 8px; }")
+        .arg(pal.groupBg, pal.border));
     QHBoxLayout* headerLayout = new QHBoxLayout(headerCard);
     headerLayout->setContentsMargins(12, 10, 12, 10);
     headerLayout->setSpacing(10);
@@ -453,9 +456,9 @@ void WindNavTab::onViewDeviationCard()
     QVBoxLayout* titleCol = new QVBoxLayout();
     titleCol->setSpacing(2);
     QLabel* titleLbl = new QLabel("COMPASS DEVIATION CARD (TVMDC)", headerCard);
-    titleLbl->setStyleSheet("color: #00d2ff; font-size: 11pt; font-weight: bold; letter-spacing: 0.8px;");
+    titleLbl->setStyleSheet(QString("color: %1; font-size: 11pt; font-weight: bold; letter-spacing: 0.8px;").arg(pal.primary));
     QLabel* subLbl = new QLabel("CH = MH + Steer Delta   |   West is Best (+), East is Least (-)", headerCard);
-    subLbl->setStyleSheet("color: #8fa0b5; font-size: 9pt;");
+    subLbl->setStyleSheet(QString("color: %1; font-size: 9pt;").arg(pal.textMuted));
     titleCol->addWidget(titleLbl);
     titleCol->addWidget(subLbl);
     headerLayout->addLayout(titleCol, 1);
@@ -463,15 +466,16 @@ void WindNavTab::onViewDeviationCard()
     const bool devEnabled = useDeviationCard();
     QLabel* statusPill = new QLabel(devEnabled ? "● ACTIVE" : "○ BYPASSED", headerCard);
     statusPill->setStyleSheet(devEnabled
-        ? "background-color: #102420; color: #00ff9d; border: 1px solid #00ff9d; border-radius: 4px; padding: 4px 10px; font-size: 8.5pt; font-weight: bold;"
-        : "background-color: #241d10; color: #ffaa00; border: 1px solid #ffaa00; border-radius: 4px; padding: 4px 10px; font-size: 8.5pt; font-weight: bold;");
+        ? QString("background-color: %1; color: %2; border: 1px solid %2; border-radius: 4px; padding: 4px 10px; font-size: 8.5pt; font-weight: bold;").arg(pal.statusActiveBg, pal.safe)
+        : QString("background-color: %1; color: %2; border: 1px solid %2; border-radius: 4px; padding: 4px 10px; font-size: 8.5pt; font-weight: bold;").arg(pal.statusBypassedBg, pal.caution));
     headerLayout->addWidget(statusPill);
     root->addWidget(headerCard);
 
     QFrame* solutionCard = new QFrame(&dlg);
     solutionCard->setObjectName("devSolutionCard");
-    solutionCard->setStyleSheet(
-        "#devSolutionCard { background-color: #10141c; border: 1px solid #253040; border-radius: 6px; }");
+    solutionCard->setStyleSheet(QString(
+        "#devSolutionCard { background-color: %1; border: 1px solid %2; border-radius: 6px; }")
+        .arg(pal.cardBg, pal.cardBorder));
     QHBoxLayout* solLayout = new QHBoxLayout(solutionCard);
     solLayout->setContentsMargins(12, 8, 12, 8);
     solLayout->setSpacing(8);
@@ -479,36 +483,36 @@ void WindNavTab::onViewDeviationCard()
     const auto res = currentWindResult();
     if (res.valid) {
         QLabel* solPrefix = new QLabel("CURRENT SOLUTION:", solutionCard);
-        solPrefix->setStyleSheet("color: #7d90a8; font-size: 8.5pt; font-weight: bold;");
+        solPrefix->setStyleSheet(QString("color: %1; font-size: 8.5pt; font-weight: bold;").arg(pal.textMuted));
         solLayout->addWidget(solPrefix);
 
         QLabel* mhLbl = new QLabel(QString("MH %1")
             .arg(QString::fromStdString(AeroCore::NavigationCore::formatHeading(res.magnetic_heading_deg))), solutionCard);
-        mhLbl->setStyleSheet("color: #ffaa00; font-size: 10pt; font-weight: bold;");
+        mhLbl->setStyleSheet(QString("color: %1; font-size: 10pt; font-weight: bold;").arg(pal.accent));
         solLayout->addWidget(mhLbl);
 
         QLabel* arrow1 = new QLabel("→", solutionCard);
-        arrow1->setStyleSheet("color: #7d90a8; font-weight: bold;");
+        arrow1->setStyleSheet(QString("color: %1; font-weight: bold;").arg(pal.textMuted));
         solLayout->addWidget(arrow1);
 
         QLabel* devLbl = new QLabel(QString("DEV %1%2")
             .arg(QString::fromStdString(res.deviation_str))
             .arg(devEnabled ? "" : " (OFF)"), solutionCard);
-        devLbl->setStyleSheet("color: #b0c4de; font-size: 10pt; font-weight: bold;");
+        devLbl->setStyleSheet(QString("color: %1; font-size: 10pt; font-weight: bold;").arg(pal.neutralMetric));
         solLayout->addWidget(devLbl);
 
         QLabel* arrow2 = new QLabel("→", solutionCard);
-        arrow2->setStyleSheet("color: #7d90a8; font-weight: bold;");
+        arrow2->setStyleSheet(QString("color: %1; font-weight: bold;").arg(pal.textMuted));
         solLayout->addWidget(arrow2);
 
         QLabel* chLbl = new QLabel(QString("STEER CH %1")
             .arg(QString::fromStdString(AeroCore::NavigationCore::formatHeading(res.compass_heading_deg))), solutionCard);
-        chLbl->setStyleSheet("color: #00ffc8; font-size: 10pt; font-weight: bold;");
+        chLbl->setStyleSheet(QString("color: %1; font-size: 10pt; font-weight: bold;").arg(pal.secondary));
         solLayout->addWidget(chLbl);
         solLayout->addStretch();
     } else {
         QLabel* errLbl = new QLabel("CURRENT SOLUTION: Wind exceeds TAS (unable to hold course)", solutionCard);
-        errLbl->setStyleSheet("color: #ff8080; font-size: 9.5pt; font-weight: bold;");
+        errLbl->setStyleSheet(QString("color: %1; font-size: 9.5pt; font-weight: bold;").arg(pal.danger));
         solLayout->addWidget(errLbl);
     }
     root->addWidget(solutionCard);
@@ -519,11 +523,12 @@ void WindNavTab::onViewDeviationCard()
     QHBoxLayout* tablesRow = new QHBoxLayout();
     tablesRow->setSpacing(10);
 
-    auto buildHalfCard = [&dlg](const std::vector<AeroCore::CompassDeviationEntry>& entries, size_t startIdx, size_t endIdx) {
+    auto buildHalfCard = [&dlg, &pal](const std::vector<AeroCore::CompassDeviationEntry>& entries, size_t startIdx, size_t endIdx) {
         QFrame* panelFrame = new QFrame(&dlg);
         panelFrame->setObjectName("devTableFrame");
-        panelFrame->setStyleSheet(
-            "#devTableFrame { background-color: #181f2b; border: 1px solid #283344; border-radius: 8px; }");
+        panelFrame->setStyleSheet(QString(
+            "#devTableFrame { background-color: %1; border: 1px solid %2; border-radius: 8px; }")
+            .arg(pal.groupBg, pal.border));
 
         QGridLayout* grid = new QGridLayout(panelFrame);
         grid->setContentsMargins(1, 1, 1, 1);
@@ -540,8 +545,9 @@ void WindNavTab::onViewDeviationCard()
             if (c == 0) radiusCss = "border-top-left-radius: 7px;";
             else if (c == 2) radiusCss = "border-top-right-radius: 7px;";
             h->setStyleSheet(QString(
-                "background-color: #1c2432; color: #7d90a8; font-size: 8.5pt; font-weight: bold; "
-                "padding: 6px 8px; border-bottom: 1px solid #283344; %1").arg(radiusCss));
+                "background-color: %1; color: %2; font-size: 8.5pt; font-weight: bold; "
+                "padding: 6px 8px; border-bottom: 1px solid %3; %4")
+                .arg(pal.badgeBg, pal.textMuted, pal.border, radiusCss));
             grid->addWidget(h, 0, c);
         }
 
@@ -549,27 +555,27 @@ void WindNavTab::onViewDeviationCard()
             const auto& e = entries[idx];
             const int row = static_cast<int>(idx - startIdx) + 1;
             const bool isLast = (idx + 1 == endIdx);
-            const QString rowBg = ((idx - startIdx) % 2 == 0) ? "#10141c" : "#151b26";
-            const QString bottomBorder = isLast ? "" : "border-bottom: 1px solid #1f2836;";
+            const QString rowBg = ((idx - startIdx) % 2 == 0) ? pal.cardBg : pal.altRowBg;
+            const QString bottomBorder = isLast ? QString() : QString("border-bottom: 1px solid %1;").arg(pal.scrollbarBorder);
 
             const int forDeg = static_cast<int>(std::round(e.for_magnetic_deg));
             const int steerDeg = static_cast<int>(std::round(e.steer_compass_deg));
 
             QString forText;
-            QString forColor = "#dce4f0";
-            if (forDeg == 0) { forText = "N 360°"; forColor = "#00d2ff"; }
-            else if (forDeg == 90) { forText = "E 090°"; forColor = "#00d2ff"; }
-            else if (forDeg == 180) { forText = "S 180°"; forColor = "#00d2ff"; }
-            else if (forDeg == 270) { forText = "W 270°"; forColor = "#00d2ff"; }
+            QString forColor = pal.textPrimary;
+            if (forDeg == 0) { forText = "N 360°"; forColor = pal.primary; }
+            else if (forDeg == 90) { forText = "E 090°"; forColor = pal.primary; }
+            else if (forDeg == 180) { forText = "S 180°"; forColor = pal.primary; }
+            else if (forDeg == 270) { forText = "W 270°"; forColor = pal.primary; }
             else { forText = QString("%1°").arg(forDeg, 3, 10, QChar('0')); }
 
             const QString steerText = QString("%1°").arg(steerDeg == 0 ? 360 : steerDeg, 3, 10, QChar('0'));
             const QString devText = QString::fromStdString(AeroCore::NavigationCore::formatDeviation(e.deviation_deg));
-            const QString devColor = (e.deviation_deg > 0.0) ? "#ffaa00"
-                : ((e.deviation_deg < 0.0) ? "#66e0ff" : "#b0c4de");
+            const QString devColor = (e.deviation_deg > 0.0) ? pal.accent
+                : ((e.deviation_deg < 0.0) ? pal.softPrimary : pal.neutralMetric);
 
             const QString cellTexts[3] = {forText, steerText, devText};
-            const QString cellColors[3] = {forColor, "#00ffc8", devColor};
+            const QString cellColors[3] = {forColor, pal.secondary, devColor};
 
             for (int c = 0; c < 3; ++c) {
                 QLabel* cell = new QLabel(cellTexts[c], panelFrame);
@@ -596,7 +602,7 @@ void WindNavTab::onViewDeviationCard()
     QHBoxLayout* footerRow = new QHBoxLayout();
     footerRow->setSpacing(10);
     QLabel* noteLbl = new QLabel("Linearly interpolated across 30° points (wraps 330° ↔ 360°).", &dlg);
-    noteLbl->setStyleSheet("color: #7d90a8; font-size: 8.5pt;");
+    noteLbl->setStyleSheet(QString("color: %1; font-size: 8.5pt;").arg(pal.textMuted));
     footerRow->addWidget(noteLbl);
     footerRow->addStretch();
 

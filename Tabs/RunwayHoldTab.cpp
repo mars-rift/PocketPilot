@@ -3,6 +3,7 @@
 #include <QtWidgets/QGroupBox>
 #include <QtWidgets/QGridLayout>
 #include <QtWidgets/QHBoxLayout>
+#include <QtWidgets/QPushButton>
 #include <QtWidgets/QVBoxLayout>
 #include <QtCore/QSignalBlocker>
 #include <algorithm>
@@ -59,12 +60,23 @@ void RunwayHoldTab::setupUI()
     gRwy->addWidget(m_rwWindSpeedSpin, 1, 3);
 
     gRwy->addWidget(new QLabel("Wind Gust:"), 2, 0);
+    QHBoxLayout* gustRow = new QHBoxLayout();
+    gustRow->setSpacing(4);
     m_rwWindGustSpin = new QDoubleSpinBox(rwyGroup);
     m_rwWindGustSpin->setRange(0, 100);
     m_rwWindGustSpin->setDecimals(0);
+    m_rwWindGustSpin->setSpecialValueText("None (0 kt)");
     m_rwWindGustSpin->setValue(24);
     m_rwWindGustSpin->setSuffix(" kt");
-    gRwy->addWidget(m_rwWindGustSpin, 2, 1);
+    gustRow->addWidget(m_rwWindGustSpin, 1);
+
+    QPushButton* clearGustBtn = new QPushButton("Clear", rwyGroup);
+    clearGustBtn->setToolTip("Clear wind gust (steady wind only)");
+    connect(clearGustBtn, &QPushButton::clicked, this, [this]() {
+        if (m_rwWindGustSpin) m_rwWindGustSpin->setValue(0.0);
+    });
+    gustRow->addWidget(clearGustBtn);
+    gRwy->addLayout(gustRow, 2, 1);
 
     gRwy->addWidget(new QLabel("Max Crosswind Limit:"), 2, 2);
     m_rwMaxXwSpin = new QDoubleSpinBox(rwyGroup);
@@ -133,14 +145,29 @@ void RunwayHoldTab::setupUI()
 
     QGridLayout* gHpCards = new QGridLayout();
     gHpCards->setSpacing(6);
-    m_hpEntryTypeLabel = UiHelpers::createTelemetryCard("RECOMMENDED ENTRY PROCEDURE", "DIRECT ENTRY", "#00ff9d", gHpCards, 0, 0).value;
-    m_hpEntryDescLabel = UiHelpers::createTelemetryCard("PILOT ACTION CHECKLIST", "--", "#00d2ff", gHpCards, 1, 0, 1, 1, true).value;
+    m_hpEntryTypeLabel = UiHelpers::createTelemetryCard("RECOMMENDED ENTRY PROCEDURE", "DIRECT ENTRY", CardRole::Positive, gHpCards, 0, 0).value;
+    m_hpEntryDescLabel = UiHelpers::createTelemetryCard("PILOT ACTION CHECKLIST", "--", CardRole::Primary, gHpCards, 1, 0, 1, 1, true).value;
     gHp->addLayout(gHpCards, 3, 0, 1, 2);
 
     vRight->addWidget(hpGroup);
 
     m_hpWidget = new HoldingPatternWidget(rightPanel);
     vRight->addWidget(m_hpWidget, 1);
+
+    connect(m_hpWidget, &HoldingPatternWidget::aircraftHeadingChanged, this, [this](double deg) {
+        {
+            QSignalBlocker b(m_hpAircraftHeadingSpin);
+            m_hpAircraftHeadingSpin->setHeading(deg);
+        }
+        onHoldingPatternInputsChanged();
+    });
+    connect(m_hpWidget, &HoldingPatternWidget::inboundCourseChanged, this, [this](double deg) {
+        {
+            QSignalBlocker b(m_hpInboundCourseSpin);
+            m_hpInboundCourseSpin->setHeading(deg);
+        }
+        onHoldingPatternInputsChanged();
+    });
 
     hLayout->addWidget(rightPanel, 1);
 }
@@ -176,12 +203,21 @@ AeroCore::HoldingPatternResult RunwayHoldTab::currentHoldingResult() const
 void RunwayHoldTab::onRunwayWindInputsChanged()
 {
     if (!m_rwNumberSpin || !m_rwWidget) return;
+    const double spd = m_rwWindSpeedSpin->value();
+    const double gust = m_rwWindGustSpin->value();
+    if (gust > 0.0 && gust <= spd) {
+        m_rwWindGustSpin->setToolTip("Gust ≤ steady wind speed — ignored until gust exceeds steady wind (click Clear for steady-only)");
+    } else if (gust <= 0.0) {
+        m_rwWindGustSpin->setToolTip("No wind gust active (steady wind only)");
+    } else {
+        m_rwWindGustSpin->setToolTip("Peak wind gust speed (active; evaluated against crosswind limit)");
+    }
     m_rwWidget->setRunwayExactAndWind(
         m_rwNumberSpin->value(),
         m_rwMagHeadingSpin->headingDeg(),
         m_rwWindDirSpin->headingDeg(),
-        m_rwWindSpeedSpin->value(),
-        m_rwWindGustSpin->value(),
+        spd,
+        gust,
         m_rwMaxXwSpin->value());
     emit stateChanged();
 }
@@ -193,11 +229,11 @@ void RunwayHoldTab::onHoldingPatternInputsChanged()
     const auto res = currentHoldingResult();
     m_hpEntryTypeLabel->setText(QString::fromStdString(res.entry_name));
     if (res.entry_type == AeroCore::HoldingEntryType::Teardrop) {
-        UiHelpers::setCardValueColor(m_hpEntryTypeLabel, "#ffaa00");
+        UiHelpers::setCardValueRole(m_hpEntryTypeLabel, CardRole::Caution);
     } else if (res.entry_type == AeroCore::HoldingEntryType::Parallel) {
-        UiHelpers::setCardValueColor(m_hpEntryTypeLabel, "#ff6080");
+        UiHelpers::setCardValueRole(m_hpEntryTypeLabel, CardRole::Rose);
     } else {
-        UiHelpers::setCardValueColor(m_hpEntryTypeLabel, "#00ff9d");
+        UiHelpers::setCardValueRole(m_hpEntryTypeLabel, CardRole::Positive);
     }
     m_hpEntryDescLabel->setText(QString::fromStdString(res.entry_description));
 

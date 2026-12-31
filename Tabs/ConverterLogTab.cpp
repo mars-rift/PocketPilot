@@ -2,6 +2,7 @@
 #include "UiHelpers.h"
 #include "../AeroCore/UnitConverter.h"
 #include "../Widgets/AviationIcons.h"
+#include "../Widgets/ThemeManager.h"
 
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QFileDialog>
@@ -33,6 +34,7 @@ constexpr double MAX_CONV_GAL = 1000000.0;
 
 QString buildStandaloneHtmlDocument(const QString& bodyHtml, const QDateTime& updatedUtc)
 {
+    const auto& pal = ThemeManager::currentPalette();
     const QString ts = updatedUtc.isValid()
         ? updatedUtc.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss 'UTC'"))
         : QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss 'UTC'"));
@@ -46,21 +48,21 @@ QString buildStandaloneHtmlDocument(const QString& bodyHtml, const QDateTime& up
         "  <title>PocketPilot Flight Briefing — %1</title>\n"
         "  <style>\n"
         "    body {\n"
-        "      background-color: #10141c;\n"
-        "      color: #dce4f0;\n"
+        "      background-color: %2;\n"
+        "      color: %3;\n"
         "      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;\n"
         "      line-height: 1.55;\n"
         "      max-width: 900px;\n"
         "      margin: 24px auto;\n"
         "      padding: 24px 28px;\n"
-        "      border: 1px solid #283344;\n"
+        "      border: 1px solid %4;\n"
         "      border-radius: 8px;\n"
         "    }\n"
         "    h2 { margin-top: 0; letter-spacing: 0.5px; }\n"
         "    h3 { margin-top: 18px; margin-bottom: 6px; }\n"
         "    ul { margin-top: 4px; padding-left: 22px; }\n"
         "    li { margin-bottom: 4px; }\n"
-        "    hr { border: none; border-top: 1px solid #283344; margin: 14px 0; }\n"
+        "    hr { border: none; border-top: 1px solid %4; margin: 14px 0; }\n"
         "    @media print {\n"
         "      body {\n"
         "        background-color: #ffffff;\n"
@@ -77,9 +79,9 @@ QString buildStandaloneHtmlDocument(const QString& bodyHtml, const QDateTime& up
         "  </style>\n"
         "</head>\n"
         "<body>\n"
-        "%2\n"
+        "%5\n"
         "</body>\n"
-        "</html>\n").arg(ts.toHtmlEscaped(), bodyHtml);
+        "</html>\n").arg(ts.toHtmlEscaped(), pal.cardBg, pal.textPrimary, pal.border, bodyHtml);
 }
 } // namespace
 
@@ -87,6 +89,10 @@ ConverterLogTab::ConverterLogTab(QWidget* parent)
     : QWidget(parent)
 {
     setupUI();
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this]() {
+        updateActionButtonIcons();
+        updateStatusLabelStyle();
+    });
     resetDefaults();
 }
 
@@ -167,14 +173,20 @@ void ConverterLogTab::setupUI()
     m_literSpin = new QDoubleSpinBox();    m_literSpin->setRange(0.0, AeroCore::UnitConverter::galToLiters(MAX_CONV_GAL)); m_literSpin->setDecimals(1); m_literSpin->setSuffix(" L");
     m_avgasLbsSpin = new QDoubleSpinBox(); m_avgasLbsSpin->setRange(0.0, AeroCore::UnitConverter::avgasGalToLbs(MAX_CONV_GAL)); m_avgasLbsSpin->setDecimals(1); m_avgasLbsSpin->setSuffix(" lbs (100LL)");
     m_jetALbsSpin = new QDoubleSpinBox();  m_jetALbsSpin->setRange(0.0, AeroCore::UnitConverter::jetAGalToLbs(MAX_CONV_GAL)); m_jetALbsSpin->setDecimals(1); m_jetALbsSpin->setSuffix(" lbs (Jet-A)");
-    gFuel->addWidget(new QLabel("US Gallons:"), 0, 0); gFuel->addWidget(m_galSpin, 0, 1);
-    gFuel->addWidget(new QLabel("Liters:"), 0, 2); gFuel->addWidget(m_literSpin, 0, 3);
-    gFuel->addWidget(new QLabel("Avgas 100LL:"), 1, 0); gFuel->addWidget(m_avgasLbsSpin, 1, 1);
-    gFuel->addWidget(new QLabel("Jet-A:"), 1, 2); gFuel->addWidget(m_jetALbsSpin, 1, 3);
+    m_avgasKgSpin = new QDoubleSpinBox();  m_avgasKgSpin->setRange(0.0, AeroCore::UnitConverter::lbsToKg(AeroCore::UnitConverter::avgasGalToLbs(MAX_CONV_GAL))); m_avgasKgSpin->setDecimals(1); m_avgasKgSpin->setSuffix(" kg (100LL)");
+    m_jetAKgSpin = new QDoubleSpinBox();   m_jetAKgSpin->setRange(0.0, AeroCore::UnitConverter::lbsToKg(AeroCore::UnitConverter::jetAGalToLbs(MAX_CONV_GAL))); m_jetAKgSpin->setDecimals(1); m_jetAKgSpin->setSuffix(" kg (Jet-A)");
+    gFuel->addWidget(new QLabel("US Gallons:"), 0, 0);  gFuel->addWidget(m_galSpin, 0, 1);
+    gFuel->addWidget(new QLabel("Liters:"), 0, 2);      gFuel->addWidget(m_literSpin, 0, 3);
+    gFuel->addWidget(new QLabel("Avgas (lbs):"), 1, 0); gFuel->addWidget(m_avgasLbsSpin, 1, 1);
+    gFuel->addWidget(new QLabel("Jet-A (lbs):"), 1, 2); gFuel->addWidget(m_jetALbsSpin, 1, 3);
+    gFuel->addWidget(new QLabel("Avgas (kg):"), 2, 0);  gFuel->addWidget(m_avgasKgSpin, 2, 1);
+    gFuel->addWidget(new QLabel("Jet-A (kg):"), 2, 2);  gFuel->addWidget(m_jetAKgSpin, 2, 3);
     connect(m_galSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double v) { updateFuelFromGal(v, m_galSpin); });
     connect(m_literSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double v) { updateFuelFromGal(AeroCore::UnitConverter::litersToGal(v), m_literSpin); });
     connect(m_avgasLbsSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double v) { updateFuelFromGal(AeroCore::UnitConverter::avgasLbsToGal(v), m_avgasLbsSpin); });
     connect(m_jetALbsSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double v) { updateFuelFromGal(AeroCore::UnitConverter::jetALbsToGal(v), m_jetALbsSpin); });
+    connect(m_avgasKgSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double v) { updateFuelFromGal(AeroCore::UnitConverter::avgasLbsToGal(AeroCore::UnitConverter::kgToLbs(v)), m_avgasKgSpin); });
+    connect(m_jetAKgSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double v) { updateFuelFromGal(AeroCore::UnitConverter::jetALbsToGal(AeroCore::UnitConverter::kgToLbs(v)), m_jetAKgSpin); });
     vLeft->addWidget(fuelGroup);
     vLeft->addStretch();
 
@@ -192,34 +204,56 @@ void ConverterLogTab::setupUI()
     vBr->addWidget(m_briefingText, 1);
 
     m_statusLabel = new QLabel("Live briefing synced automatically", brGroup);
-    m_statusLabel->setStyleSheet("color: #7d90a8; font-size: 8.5pt; padding: 2px 2px;");
+    updateStatusLabelStyle();
     vBr->addWidget(m_statusLabel);
 
     QHBoxLayout* hBtn = new QHBoxLayout();
-    QPushButton* exportBtn = new QPushButton("Export Briefing...");
-    exportBtn->setToolTip("Save the live Flight Briefing as a standalone HTML or plain-text file");
-    exportBtn->setIconSize(QSize(15, 15));
-    AviationIcons::installHoverIcon(
-        exportBtn,
-        AviationIcons::themedSvgIcon(":/resources/icons/action_export.svg", "#00D2FF", "#FFAA00"),
-        AviationIcons::themedSvgIcon(":/resources/icons/action_export.svg", "#10141C", "#10141C"));
-    connect(exportBtn, &QPushButton::clicked, this, &ConverterLogTab::onExportBriefing);
+    m_exportBtn = new QPushButton("Export Briefing...");
+    m_exportBtn->setToolTip("Save the live Flight Briefing as a standalone HTML or plain-text file");
+    m_exportBtn->setIconSize(QSize(15, 15));
+    connect(m_exportBtn, &QPushButton::clicked, this, &ConverterLogTab::onExportBriefing);
 
-    QPushButton* copyBtn = new QPushButton("Copy to Clipboard");
-    copyBtn->setToolTip("Copy the current Flight Briefing text to the clipboard");
-    copyBtn->setIconSize(QSize(15, 15));
-    AviationIcons::installHoverIcon(
-        copyBtn,
-        AviationIcons::themedSvgIcon(":/resources/icons/action_copy.svg", "#00D2FF", "#FFAA00"),
-        AviationIcons::themedSvgIcon(":/resources/icons/action_copy.svg", "#10141C", "#10141C"));
-    connect(copyBtn, &QPushButton::clicked, this, &ConverterLogTab::onCopyBriefing);
+    m_copyBtn = new QPushButton("Copy to Clipboard");
+    m_copyBtn->setToolTip("Copy the current Flight Briefing text to the clipboard");
+    m_copyBtn->setIconSize(QSize(15, 15));
+    connect(m_copyBtn, &QPushButton::clicked, this, &ConverterLogTab::onCopyBriefing);
 
-    hBtn->addWidget(exportBtn);
-    hBtn->addWidget(copyBtn);
+    updateActionButtonIcons();
+
+    hBtn->addWidget(m_exportBtn);
+    hBtn->addWidget(m_copyBtn);
     vBr->addLayout(hBtn);
 
     vRight->addWidget(brGroup);
     hLayout->addWidget(rightPanel, 1);
+}
+
+void ConverterLogTab::updateActionButtonIcons()
+{
+    const auto& pal = ThemeManager::currentPalette();
+    if (m_exportBtn) {
+        AviationIcons::installHoverIcon(
+            m_exportBtn,
+            AviationIcons::themedSvgIcon(":/resources/icons/action_export.svg", pal.primary, pal.accent),
+            AviationIcons::themedSvgIcon(":/resources/icons/action_export.svg", pal.onPrimary, pal.onPrimary));
+    }
+    if (m_copyBtn) {
+        AviationIcons::installHoverIcon(
+            m_copyBtn,
+            AviationIcons::themedSvgIcon(":/resources/icons/action_copy.svg", pal.primary, pal.accent),
+            AviationIcons::themedSvgIcon(":/resources/icons/action_copy.svg", pal.onPrimary, pal.onPrimary));
+    }
+}
+
+void ConverterLogTab::updateStatusLabelStyle()
+{
+    if (!m_statusLabel) return;
+    const auto& pal = ThemeManager::currentPalette();
+    if (m_statusIsSuccess) {
+        m_statusLabel->setStyleSheet(QString("color: %1; font-weight: bold; font-size: 8.5pt; padding: 2px 2px;").arg(pal.secondary));
+    } else {
+        m_statusLabel->setStyleSheet(QString("color: %1; font-size: 8.5pt; padding: 2px 2px;").arg(pal.textMuted));
+    }
 }
 
 void ConverterLogTab::setBriefingHtml(const QString& html, const QDateTime& updatedUtc)
@@ -239,7 +273,8 @@ void ConverterLogTab::setBriefingHtml(const QString& html, const QDateTime& upda
     }
 
     if (m_statusLabel) {
-        m_statusLabel->setStyleSheet("color: #7d90a8; font-size: 8.5pt; padding: 2px 2px;");
+        m_statusIsSuccess = false;
+        updateStatusLabelStyle();
         m_statusLabel->setText(
             QString("● Live synced · %1 UTC").arg(m_lastUpdatedUtc.toString("yyyy-MM-dd HH:mm:ss")));
     }
@@ -311,7 +346,8 @@ void ConverterLogTab::onExportBriefing()
     settings.setValue("export/lastDir", fi.absolutePath());
 
     if (m_statusLabel) {
-        m_statusLabel->setStyleSheet("color: #00ffc8; font-weight: bold; font-size: 8.5pt; padding: 2px 2px;");
+        m_statusIsSuccess = true;
+        updateStatusLabelStyle();
         m_statusLabel->setText(
             QString("✓ Exported %1 · %2 UTC").arg(fi.fileName(), ts.toString("HH:mm:ss")));
     }
@@ -326,7 +362,8 @@ void ConverterLogTab::onCopyBriefing()
 
     const QDateTime ts = m_lastUpdatedUtc.isValid() ? m_lastUpdatedUtc : QDateTime::currentDateTimeUtc();
     if (m_statusLabel) {
-        m_statusLabel->setStyleSheet("color: #00ffc8; font-weight: bold; font-size: 8.5pt; padding: 2px 2px;");
+        m_statusIsSuccess = true;
+        updateStatusLabelStyle();
         m_statusLabel->setText(
             QString("✓ Copied briefing to clipboard · %1 UTC").arg(ts.toString("HH:mm:ss")));
     }
@@ -370,8 +407,12 @@ void ConverterLogTab::updatePressFromInHg(double inHg, QDoubleSpinBox* skipSpin)
 
 void ConverterLogTab::updateFuelFromGal(double gal, QDoubleSpinBox* skipSpin)
 {
+    const double avgasLbs = AeroCore::UnitConverter::avgasGalToLbs(gal);
+    const double jetALbs = AeroCore::UnitConverter::jetAGalToLbs(gal);
     if (skipSpin != m_galSpin)      { QSignalBlocker b(m_galSpin);      m_galSpin->setValue(gal); }
     if (skipSpin != m_literSpin)    { QSignalBlocker b(m_literSpin);    m_literSpin->setValue(AeroCore::UnitConverter::galToLiters(gal)); }
-    if (skipSpin != m_avgasLbsSpin) { QSignalBlocker b(m_avgasLbsSpin); m_avgasLbsSpin->setValue(AeroCore::UnitConverter::avgasGalToLbs(gal)); }
-    if (skipSpin != m_jetALbsSpin)  { QSignalBlocker b(m_jetALbsSpin);  m_jetALbsSpin->setValue(AeroCore::UnitConverter::jetAGalToLbs(gal)); }
+    if (skipSpin != m_avgasLbsSpin) { QSignalBlocker b(m_avgasLbsSpin); m_avgasLbsSpin->setValue(avgasLbs); }
+    if (skipSpin != m_jetALbsSpin)  { QSignalBlocker b(m_jetALbsSpin);  m_jetALbsSpin->setValue(jetALbs); }
+    if (skipSpin != m_avgasKgSpin)  { QSignalBlocker b(m_avgasKgSpin);  m_avgasKgSpin->setValue(AeroCore::UnitConverter::lbsToKg(avgasLbs)); }
+    if (skipSpin != m_jetAKgSpin)   { QSignalBlocker b(m_jetAKgSpin);   m_jetAKgSpin->setValue(AeroCore::UnitConverter::lbsToKg(jetALbs)); }
 }

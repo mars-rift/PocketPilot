@@ -22,6 +22,7 @@ struct HighAltitudeAirspeedState {
     double eas_minus_cas_kts = 0.0;       // EAS - CAS compressibility correction (kts)
     double compressibility_error_kts = 0.0; // TAS - TAS_incompressible (kts)
     double thrust_ratio = 0.0;            // Estimated high-bypass turbofan thrust ratio (Thrust / Thrust_SL)
+    double turboprop_power_ratio = 0.0;   // Estimated turboprop shaft power ratio (SHP / SHP_SL)
     double piston_power_ratio = 0.0;      // Estimated naturally aspirated piston power ratio (BHP / BHP_SL)
     bool icing_risk = false;              // Airframe icing band: SAT < 0°C, SAT >= -40°C, and TAT <= +2°C
     bool transonic = false;               // Transonic regime flag (0.75 <= M < 1.0)
@@ -56,6 +57,9 @@ public:
 
     // Estimate high-bypass turbofan relative thrust ratio at altitude and Mach
     static double estimateTurbineThrustRatio(double altitude_ft, double mach, double delta_isa_c = 0.0);
+
+    // Estimate turboprop relative shaft power ratio at altitude and Mach
+    static double estimateTurbopropPowerRatio(double altitude_ft, double mach, double delta_isa_c = 0.0);
 
     // Estimate naturally aspirated piston engine power ratio (Gagg-Farrar)
     static double estimatePistonPowerRatio(double altitude_ft, double delta_isa_c = 0.0);

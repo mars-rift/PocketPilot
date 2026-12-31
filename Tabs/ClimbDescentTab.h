@@ -3,6 +3,7 @@
 #include <QtWidgets/QWidget>
 #include <QtWidgets/QDoubleSpinBox>
 #include <QtWidgets/QLabel>
+#include <QtWidgets/QTextEdit>
 #include <functional>
 
 #include "../AeroCore/FlightEnvelope.h"
@@ -33,13 +34,19 @@ signals:
 
 private:
     void setupUI();
+    void applyClimbPreset();
+    void applyDescentPreset();
+    void swapAltitudes();
+    void updateGuideHtml();
 
+    AeroCore::AircraftProfile m_profile;
     std::function<double()> m_windGsProvider;
 
     QDoubleSpinBox* m_initialAltSpin = nullptr;
     QDoubleSpinBox* m_targetAltSpin = nullptr;
     QDoubleSpinBox* m_verticalSpeedSpin = nullptr;
     QDoubleSpinBox* m_gsSpin = nullptr;
+    QTextEdit* m_guideText = nullptr;
 
     QLabel* m_timeLabel = nullptr;
     QLabel* m_distTitleLabel = nullptr;

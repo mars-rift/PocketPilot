@@ -151,6 +151,17 @@ void testCompressibilityModel()
     PP_VERIFY_NEAR(CompressibilityModel::estimatePistonPowerRatio(0.0, 0.0), 1.0, 0.001);
     PP_VERIFY(CompressibilityModel::estimatePistonPowerRatio(10000.0, 0.0) < 0.75);
 
+    // Turboprop shaft-power lapse (sea-level normalization, FL280 cruise, tropopause continuity & prop Mach drop)
+    PP_VERIFY_NEAR(CompressibilityModel::estimateTurbopropPowerRatio(0.0, 0.0, 0.0), 1.0, 0.001);
+    double tp_cruise = CompressibilityModel::estimateTurbopropPowerRatio(28000.0, 0.48, 0.0);
+    PP_VERIFY(tp_cruise > 0.45 && tp_cruise < 0.60);
+    double tp_below_tropo = CompressibilityModel::estimateTurbopropPowerRatio(AtmosphereModel::H_TROPO_FT - 10.0, 0.48, 0.0);
+    double tp_above_tropo = CompressibilityModel::estimateTurbopropPowerRatio(AtmosphereModel::H_TROPO_FT + 10.0, 0.48, 0.0);
+    PP_VERIFY_NEAR(tp_below_tropo, tp_above_tropo, 0.002);
+    double tp_m055 = CompressibilityModel::estimateTurbopropPowerRatio(25000.0, 0.55, 0.0);
+    double tp_m085 = CompressibilityModel::estimateTurbopropPowerRatio(25000.0, 0.85, 0.0);
+    PP_VERIFY(tp_m085 < tp_m055);
+
     auto ice_yes = CompressibilityModel::fromTAS(160.0, 10000.0, -5.0);
     PP_VERIFY(ice_yes.icing_risk);
     auto ice_too_cold = CompressibilityModel::fromTAS(460.0, 35000.0, 0.0);
@@ -278,12 +289,18 @@ void testFlightEnvelope()
     // Cessna 172S: VNE-only piston aircraft (no synthetic Mach limit or Coffin Corner)
     const auto& c172 = presets[0];
     PP_VERIFY(c172.is_piston);
+    PP_VERIFY(c172.propulsion == PropulsionType::Piston);
     PP_VERIFY(!c172.has_mach_limit);
     PP_VERIFY_NEAR(FlightEnvelope::calculateCoffinCornerAltitude(c172), 0.0, 0.01);
     auto c172State = FlightEnvelope::evaluateState(c172, 6000.0, 110.0, 0.0, 1.3);
     PP_VERIFY(!c172State.has_coffin_corner);
     PP_VERIFY(!c172State.has_crossover);
-    PP_VERIFY(!c172State.is_in_stall && !c172State.is_overspeed);
+    PP_VERIFY(!c172State.is_in_stall && !c172State.is_overspeed && !c172State.is_above_service_ceiling);
+
+    auto c172AtCeil = FlightEnvelope::evaluateState(c172, c172.service_ceiling_ft, 95.0, 0.0, 1.3);
+    PP_VERIFY(!c172AtCeil.is_above_service_ceiling);
+    auto c172AboveCeil = FlightEnvelope::evaluateState(c172, 15000.0, 95.0, 0.0, 1.3);
+    PP_VERIFY(c172AboveCeil.is_above_service_ceiling);
 
     // Transonic C_L,max(M) degradation factor properties (jets + turboprop low-MMO floor)
     PP_VERIFY_NEAR(FlightEnvelope::transonicClMaxRatio(0.30, 0.82, true), 1.0, 1e-6);
@@ -292,11 +309,15 @@ void testFlightEnvelope()
 
     // Low-MMO turboprop (King Air 350, MMO 0.58) must not incur shock degradation at incompressible Mach <= 0.3375
     const auto& ka350 = presets[1];
+    PP_VERIFY(ka350.propulsion == PropulsionType::Turboprop);
     PP_VERIFY_NEAR(FlightEnvelope::transonicClMaxRatio(0.30, ka350.mmo, true), 1.0, 1e-6);
     const double kaClAtMmo = FlightEnvelope::transonicClMaxRatio(ka350.mmo, ka350.mmo, true);
     PP_VERIFY(kaClAtMmo > 0.75 && kaClAtMmo < 0.85);
     auto kaCeilingState = FlightEnvelope::evaluateState(ka350, ka350.service_ceiling_ft, 180.0, 0.0, 1.3);
     PP_VERIFY_NEAR(kaCeilingState.cl_max_ratio, 1.0, 1e-6);
+    PP_VERIFY(!kaCeilingState.is_above_service_ceiling);
+    auto kaAboveCeil = FlightEnvelope::evaluateState(ka350, ka350.service_ceiling_ft + 1000.0, 180.0, 0.0, 1.3);
+    PP_VERIFY(kaAboveCeil.is_above_service_ceiling);
 
     // Every Mach-limited nominal mid-cruise preset must have its 1.3g Coffin Corner above its certified service ceiling
     for (const auto& preset : presets) {
@@ -312,12 +333,16 @@ void testFlightEnvelope()
 
     // Single-source semantic version header sanity
     static_assert(POCKETPILOT_VERSION_MAJOR == 2, "Expected major version 2");
-    static_assert(POCKETPILOT_VERSION_MINOR == 6, "Expected minor version 6");
-    PP_VERIFY_EQ(std::string(POCKETPILOT_VERSION_STR), std::string("2.6.0"));
+    static_assert(POCKETPILOT_VERSION_MINOR == 7, "Expected minor version 7");
+    PP_VERIFY_EQ(std::string(POCKETPILOT_VERSION_STR), std::string("2.7.0"));
 
     // Boeing 737-800: realistic 1.3g Coffin Corner (~FL433) vs 1.0g (~FL488)
     const auto& b737 = presets[3];
+    PP_VERIFY(b737.propulsion == PropulsionType::Turbofan);
     PP_VERIFY(b737.has_mach_limit);
+    auto b737AboveCeil = FlightEnvelope::evaluateState(b737, 42000.0, 230.0, 0.0, 1.3);
+    PP_VERIFY(b737AboveCeil.is_above_service_ceiling);
+    PP_VERIFY(!b737AboveCeil.is_above_coffin_corner);
     double crossover = FlightEnvelope::calculateCrossoverAltitude(280.0, 0.82);
     std::cout << "  280kt / M0.82 Analytical Crossover: " << crossover << " ft" << std::endl;
     PP_VERIFY(crossover > 34800.0 && crossover < 35050.0);

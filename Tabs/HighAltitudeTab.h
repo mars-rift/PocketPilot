@@ -19,7 +19,7 @@ class HighAltitudeTab : public QWidget {
 public:
     explicit HighAltitudeTab(QWidget* parent = nullptr);
 
-    void setAircraftProfile(const AeroCore::AircraftProfile& profile);
+    void setAircraftProfile(const AeroCore::AircraftProfile& profile, bool resetCruiseState = true);
     void setProbeRecovery(double recovery, bool notify = true);
     void resetDefaults(const AeroCore::AircraftProfile& profile);
 

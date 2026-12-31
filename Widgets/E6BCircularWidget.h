@@ -10,10 +10,12 @@ public:
 
     void setSpeedRate(double speed_kts);
     void setHairlineCursor(double outer_val);
+    void setCursorTimeMinutes(double minutes);
 
     double currentRateValue() const { return m_rate_value; }
     double currentOuterValue() const;
     double currentInnerMinutes() const;
+    double currentTimeMinutes() const { return m_cursor_time_min; }
     double currentScaledOuterValue() const;
 
 signals:
@@ -29,6 +31,7 @@ protected:
 
 private:
     double m_rate_value = 150.0;       // Continuous positive rate (units per 60 min, e.g. KT, GPH, PPH)
+    double m_cursor_time_min = 60.0;   // Continuous time in minutes across decades [0.1, 6000.0]
     double m_inner_rotation_deg = 0.0; // Derived visual rotation angle of the inner rotor disk
     double m_cursor_angle_deg = -90.0; // Polar angle of hairline cursor (-90 = 12 o'clock / index 10)
     bool m_dragging_inner = false;
@@ -39,6 +42,8 @@ private:
     double valueToAngle(double val) const;
     double angleToValue(double angle_deg) const;
     void syncRotationFromRate();
+    void syncCursorAngleFromTime();
     void rotateRateByDegrees(double delta_deg);
+    void rotateCursorByDegrees(double delta_deg);
     void emitCursorValues();
 };

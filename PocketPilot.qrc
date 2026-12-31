@@ -13,5 +13,6 @@
         <file>resources/icons/action_briefing.svg</file>
         <file>resources/icons/action_export.svg</file>
         <file>resources/icons/action_copy.svg</file>
+        <file>resources/icons/notice_info.svg</file>
     </qresource>
 </RCC>
